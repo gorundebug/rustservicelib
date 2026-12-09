@@ -3433,7 +3433,7 @@ dependencies = [
 
 [[package]]
 name = "servicelib-gorundebug"
-version = "0.2.185"
+version = "0.2.186"
 dependencies = [
  "arc-swap",
  "async-nats",
