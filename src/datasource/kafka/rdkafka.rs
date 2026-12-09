@@ -137,7 +137,7 @@ where
     R: Send + Sync + 'static,
     E: Send + Sync + 'static,
 {
-    callbacks: Mutex<HashMap<String, ResultCallback<HandlerState, T, R, E>>>,
+    callbacks: Mutex<Option<HashMap<String, ResultCallback<HandlerState, T, R, E>>>>,
     done: CancellationToken,
     span: Option<tracing::Span>,
 }
@@ -151,7 +151,7 @@ where
 {
     fn new(span: Option<tracing::Span>) -> Self {
         Self {
-            callbacks: Mutex::new(HashMap::new()),
+            callbacks: Mutex::new(Some(HashMap::new())),
             done: CancellationToken::new(),
             span,
         }
@@ -162,10 +162,20 @@ where
         message_id: impl Into<String>,
         callback: ResultCallback<HandlerState, T, R, E>,
     ) {
-        self.callbacks
-            .lock()
-            .expect("Kafka result callbacks lock poisoned")
-            .insert(message_id.into(), callback);
+        let mut callbacks = self.callbacks.lock().expect("Kafka result callbacks lock poisoned");
+        let Some(active) = callbacks.as_mut() else {
+            drop(callbacks);
+            return;
+        };
+        let replaced = active.insert(message_id.into(), callback);
+        drop(callbacks);
+        drop(replaced);
+    }
+
+    fn close(&self) {
+        let callbacks = self.callbacks.lock().expect("Kafka result callbacks lock poisoned").take();
+        // Break self-captures after result handlers retire, outside the mutex.
+        drop(callbacks);
     }
 
     pub fn done(&self) {
@@ -1301,6 +1311,7 @@ where
                 );
             }
         }
+        result_context.close();
         crate::runtime::common::instrument_if_present!(
             self.handler
                 .end_request(context, self.stream_context.clone(), &result, handler_state),
@@ -1364,7 +1375,8 @@ where
             .callbacks
             .lock()
             .expect("Kafka result callbacks lock poisoned")
-            .get(&message_id)
+            .as_ref()
+            .and_then(|callbacks| callbacks.get(&message_id))
             .cloned();
         let Some(callback) = callback else {
             if self.metrics.request_duration.is_enabled() {
@@ -1394,7 +1406,8 @@ where
                 .callbacks
                 .lock()
                 .expect("Kafka result callbacks lock poisoned")
-                .remove(&message_id);
+                .as_mut()
+                .and_then(|callbacks| callbacks.remove(&message_id));
             if removed.is_none() {
                 if self.metrics.request_duration.is_enabled() {
                     self.metrics.duplicate_message_id.inc();
@@ -1585,3 +1598,27 @@ where
 #[cfg(test)]
 #[path = "rdkafka_lifecycle_tests.rs"]
 mod lifecycle_tests;
+
+#[cfg(test)]
+mod callback_retirement_tests {
+    use super::*;
+
+    #[test]
+    fn retirement_releases_self_captures_and_rejects_late_callbacks() {
+        let context = Arc::new(ResultContext::<(), (), (), ()>::new(None));
+        let weak = Arc::downgrade(&context);
+        for id in ["self", "late"] {
+            let captured = Arc::clone(&context);
+            context.set_result_callback(id, Arc::new(move |_, _, _, _| {
+                let captured = Arc::clone(&captured);
+                Box::pin(async move { drop(captured); true })
+            }));
+            if id == "self" {
+                context.close();
+            }
+            assert_eq!(Arc::strong_count(&context), 1);
+        }
+        drop(context);
+        assert!(weak.upgrade().is_none());
+    }
+}
