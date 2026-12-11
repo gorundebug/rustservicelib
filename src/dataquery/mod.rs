@@ -26,27 +26,49 @@ pub struct BeginRequest<HandlerState> {
     pub error: Option<HandlerError>,
 }
 
-#[async_trait]
-pub trait EndpointHandler<HandlerState, R, E>: Send + Sync
-where HandlerState: Send + 'static, R: Send + Sync + 'static, E: Send + Sync + 'static {
-    async fn begin_request(&self, context: MessageContext, stream: &dyn RuntimeStream)
-        -> Result<BeginRequest<HandlerState>, HandlerError>;
+/// SDK-owned framework access for one Query invocation. Every callback borrows
+/// this context; application request state holds only business/native state.
+/// The typed stream exposes its configuration, environment and logger.
+pub struct StreamContext<'a, R, E>
+where R: Send + Sync + 'static, E: Send + Sync + 'static {
+    pub stream: &'a crate::runtime::stream::Stream<R>,
+    collect: &'a Collector<R>,
+    errors: &'a Collector<E>,
+}
 
-    /// Called once, including begin failure. None means begin returned no state.
-    /// The user may emit completion through out; the SDK emits no completion event.
-    async fn end_request(&self, context: MessageContext, stream: &dyn RuntimeStream,
-        state: Option<HandlerState>, result: &HandlerResult,
-        out: &Collector<R>, errors: &Collector<E>);
+impl<R, E> StreamContext<'_, R, E>
+where R: Send + Sync + 'static, E: Send + Sync + 'static {
+    pub async fn collect(&self, context: MessageContext, value: R) {
+        self.collect.collect(context, value).await;
+    }
+    pub async fn emit(&self, context: MessageContext, value: Payload<R>) {
+        self.collect.emit(context, value).await;
+    }
+    pub async fn error_collect(&self, context: MessageContext, value: E) {
+        self.errors.collect(context, value).await;
+    }
 }
 
 #[async_trait]
-pub trait Operation<HandlerState, T, R, H>: Send + Sync
+pub trait EndpointHandler<HandlerState, R, E>: Send + Sync
+where HandlerState: Send + 'static, R: Send + Sync + 'static, E: Send + Sync + 'static {
+    async fn begin_request(&self, context: MessageContext, sc: &StreamContext<'_, R, E>)
+        -> Result<BeginRequest<HandlerState>, HandlerError>;
+
+    /// Called once, including begin failure. None means begin returned no state.
+    /// The user may emit completion through sc; the SDK emits no completion event.
+    async fn end_request(&self, context: MessageContext, sc: &StreamContext<'_, R, E>,
+        result: &HandlerResult, state: Option<HandlerState>);
+}
+
+#[async_trait]
+pub trait Operation<HandlerState, T, R, E, H>: Send + Sync
 where HandlerState: Send + 'static, T: Send + Sync + 'static,
-    R: Send + Sync + 'static, H: Send + Sync {
+    R: Send + Sync + 'static, E: Send + Sync + 'static, H: Send + Sync {
     /// Execute on the caller's task. Return only after native resources are released.
     /// Cancellation must be handled by the native adapter, including cleanup.
-    async fn execute(&self, context: MessageContext, state: &mut HandlerState,
-        value: Payload<T>, handler: &H, out: &Collector<R>) -> HandlerResult;
+    async fn execute(&self, context: MessageContext, sc: &StreamContext<'_, R, E>,
+        state: &mut HandlerState, value: Payload<T>, handler: &H) -> HandlerResult;
 }
 
 pub struct EndpointConsumer<HandlerState, T, R, E, H, O>
@@ -65,7 +87,7 @@ pub fn make_endpoint_consumer<HandlerState, T, R, E, H, O>(
 where HandlerState: Send + 'static, T: Send + Sync + 'static,
     R: Send + Sync + 'static, E: Send + Sync + 'static,
     H: EndpointHandler<HandlerState, R, E> + 'static,
-    O: Operation<HandlerState, T, R, H> + 'static {
+    O: Operation<HandlerState, T, R, E, H> + 'static {
     let consumer = Arc::new(EndpointConsumer {
         stream: Arc::downgrade(stream), handler: Arc::new(handler), operation: Arc::new(operation),
         requests: Arc::new(QueryRequests::default()), state: PhantomData,
@@ -79,11 +101,12 @@ impl<HandlerState, T, R, E, H, O> Consumer<T> for EndpointConsumer<HandlerState,
 where HandlerState: Send + 'static, T: Send + Sync + 'static,
     R: Send + Sync + 'static, E: Send + Sync + 'static,
     H: EndpointHandler<HandlerState, R, E> + 'static,
-    O: Operation<HandlerState, T, R, H> + 'static {
+    O: Operation<HandlerState, T, R, E, H> + 'static {
     async fn consume(&self, context: MessageContext, value: Payload<T>) {
         let Some(stream) = self.stream.upgrade() else { return; };
         if self.requests.tasks.is_closed() { return; }
         // Cancellation belongs to this invocation, never to sibling graph work.
+        let invocation = context.clone();
         let context = context.child();
         let cancellation = context.clone();
         let handler = Arc::clone(&self.handler);
@@ -91,9 +114,10 @@ where HandlerState: Send + 'static, T: Send + Sync + 'static,
         let metrics = self.metrics.clone();
         let request = self.requests.tasks.track_future(async move {
             let _observation = metrics::Request::begin(metrics.clone());
-            let out = Collector::new(stream.stream().clone(), metrics.as_ref().map(|m| m.results.clone()));
-            let errors = Collector::new(stream.error_stream().clone(), None);
-            let (context, state, result) = match handler.begin_request(context.clone(), stream.as_ref()).await {
+            let out = Collector::new(stream.stream().clone(), metrics.as_ref().map(|m| m.results.clone()), invocation.clone());
+            let errors = Collector::new(stream.error_stream().clone(), None, invocation);
+            let sc = StreamContext { stream: stream.stream(), collect: &out, errors: &errors };
+            let (context, state, result) = match handler.begin_request(context.clone(), &sc).await {
                 Err(error) => (context, None, Err(error)),
                 Ok(mut begun) => {
                     let result = if let Some(error) = begun.error {
@@ -101,13 +125,13 @@ where HandlerState: Send + 'static, T: Send + Sync + 'static,
                     } else if begun.context.is_cancelled() {
                         Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "Query cancelled").into())
                     } else {
-                        operation.execute(begun.context.clone(), &mut begun.state, value, handler.as_ref(), &out).await
+                        operation.execute(begun.context.clone(), &sc, &mut begun.state, value, handler.as_ref()).await
                     };
                     (begun.context, Some(begun.state), result)
                 }
             };
             if let Some(metrics) = &metrics { metrics.outcome(&result, context.is_cancelled()); }
-            handler.end_request(context, stream.as_ref(), state, &result, &out, &errors).await;
+            handler.end_request(context, &sc, &result, state).await;
         });
         CompleteOnDrop::new(cancellation, request).await;
     }

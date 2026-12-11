@@ -2,30 +2,30 @@
 use std::{sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}}, time::Duration};
 use async_trait::async_trait;
 use aws_sdk_s3::{Client, primitives::ByteStream};
-use servicelib::{MessageContext, Payload, dataquery::{self, BeginRequest, Collector,
+use servicelib::{MessageContext, Payload, dataquery::{self, BeginRequest, StreamContext,
     EndpointHandler, HandlerError, HandlerResult, s3aws}, operators::QueryStream,
-    runtime::{common::{Consumer, RuntimeStream}, config::{CallSemantics, QueryStreamConfig, StreamConfig},
+    runtime::{common::{Consumer}, config::{CallSemantics, QueryStreamConfig, StreamConfig},
     environment::{RuntimeEnvironment, metrics::Metrics}}};
 #[derive(Default)]
 struct Probe { calls: AtomicUsize, received: AtomicUsize, ends: AtomicUsize, errors: AtomicUsize, bytes: Mutex<Vec<u8>>, keys: Mutex<Vec<String>>, pages: Mutex<Vec<(usize, bool)>> }
 struct Handler { probe: Arc<Probe>, fail: bool, wait: bool }
 #[async_trait]
 impl EndpointHandler<(), (), ()> for Handler {
-    async fn begin_request(&self, context: MessageContext, _: &dyn RuntimeStream) -> Result<BeginRequest<()>, HandlerError> {
+    async fn begin_request(&self, context: MessageContext, _sc: &StreamContext<'_, (), ()>) -> Result<BeginRequest<()>, HandlerError> {
         Ok(BeginRequest { context, state: (), error: None })
     }
-    async fn end_request(&self, _: MessageContext, _: &dyn RuntimeStream, state: Option<()>, result: &HandlerResult, _: &Collector<()>, _: &Collector<()>) {
+    async fn end_request(&self, _: MessageContext, _sc: &StreamContext<'_, (), ()>, result: &HandlerResult, state: Option<()>) {
         assert_eq!(state, Some(()));
         self.probe.ends.fetch_add(1, Ordering::SeqCst);
         self.probe.errors.fetch_add(usize::from(result.is_err()), Ordering::SeqCst);
     }
 }
 #[async_trait]
-impl s3aws::GetObjectHandler<(), String, ()> for Handler {
-    async fn build_request(&self, _: MessageContext, _: &mut (), key: Payload<String>, client: &Client) -> Result<aws_sdk_s3::operation::get_object::builders::GetObjectFluentBuilder, HandlerError> {
+impl s3aws::GetObjectHandler<(), String, (), ()> for Handler {
+    async fn build_request(&self, _: MessageContext, _sc: &StreamContext<'_, (), ()>, _: &mut (), key: Payload<String>, client: &Client) -> Result<aws_sdk_s3::operation::get_object::builders::GetObjectFluentBuilder, HandlerError> {
         Ok(client.get_object().bucket("query-native").key(&*key))
     }
-    async fn handle_result(&self, context: MessageContext, _: &mut (), result: &mut aws_sdk_s3::operation::get_object::GetObjectOutput, _: &Collector<()>) -> HandlerResult {
+    async fn handle_result(&self, context: MessageContext, _sc: &StreamContext<'_, (), ()>, _: &mut (), result: &mut aws_sdk_s3::operation::get_object::GetObjectOutput) -> HandlerResult {
         self.probe.calls.fetch_add(1, Ordering::SeqCst);
         if self.fail { return Err(std::io::Error::other("fixture mapping error").into()); }
         if self.wait { context.cancelled().await; }
@@ -42,11 +42,11 @@ impl s3aws::GetObjectHandler<(), String, ()> for Handler {
     }
 }
 #[async_trait]
-impl s3aws::ListObjectsHandler<(), String, ()> for Handler {
-    async fn build_request(&self, _: MessageContext, _: &mut (), prefix: Payload<String>, client: &Client) -> Result<aws_sdk_s3::operation::list_objects_v2::builders::ListObjectsV2FluentBuilder, HandlerError> {
+impl s3aws::ListObjectsHandler<(), String, (), ()> for Handler {
+    async fn build_request(&self, _: MessageContext, _sc: &StreamContext<'_, (), ()>, _: &mut (), prefix: Payload<String>, client: &Client) -> Result<aws_sdk_s3::operation::list_objects_v2::builders::ListObjectsV2FluentBuilder, HandlerError> {
         Ok(client.list_objects_v2().bucket("query-native").prefix(&*prefix).max_keys(1))
     }
-    async fn handle_page(&self, _: MessageContext, _: &mut (), page: &mut aws_sdk_s3::operation::list_objects_v2::ListObjectsV2Output, _: &Collector<()>) -> HandlerResult {
+    async fn handle_page(&self, _: MessageContext, _sc: &StreamContext<'_, (), ()>, _: &mut (), page: &mut aws_sdk_s3::operation::list_objects_v2::ListObjectsV2Output) -> HandlerResult {
         self.probe.calls.fetch_add(1, Ordering::SeqCst);
         self.probe.pages.lock().unwrap().push((page.contents().len(), page.is_truncated().unwrap_or(false)));
         self.probe.keys.lock().unwrap().extend(page.contents().iter().filter_map(|o| o.key().map(str::to_owned)));

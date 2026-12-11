@@ -3,7 +3,7 @@
 //! before EndRequest. The application may stream GetObject.body without collecting it.
 use async_trait::async_trait;
 use aws_sdk_s3::{Client, config::retry::RetryConfig};
-use super::{Collector, HandlerError, HandlerResult, Operation};
+use super::{StreamContext, HandlerError, HandlerResult, Operation};
 use crate::runtime::{common::{MessageContext, Payload}};
 
 fn cancelled() -> HandlerError {
@@ -70,28 +70,27 @@ impl S3Client {
 macro_rules! single_operation {
     ($handler:ident, $operation:ident, $module:ident, $builder:ident, $output:ident) => {
         #[async_trait]
-        pub trait $handler<HandlerState, T, R>: Send + Sync
-        where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static {
-            async fn build_request(&self, context: MessageContext, state: &mut HandlerState,
+        pub trait $handler<HandlerState, T, R, E>: Send + Sync
+        where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static, E: Send + Sync + 'static {
+            async fn build_request(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
                 value: Payload<T>, client: &Client)
                 -> Result<aws_sdk_s3::operation::$module::builders::$builder, HandlerError>;
-            async fn handle_result(&self, context: MessageContext, state: &mut HandlerState,
-                result: &mut aws_sdk_s3::operation::$module::$output,
-                out: &Collector<R>) -> HandlerResult;
+            async fn handle_result(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
+                result: &mut aws_sdk_s3::operation::$module::$output) -> HandlerResult;
         }
         pub struct $operation { client: S3Client }
         impl $operation { pub fn new(client: S3Client) -> Self { Self { client } } }
         #[async_trait]
-        impl<HandlerState, T, R, H> Operation<HandlerState, T, R, H> for $operation
+        impl<HandlerState, T, R, E, H> Operation<HandlerState, T, R, E, H> for $operation
         where HandlerState: Send + 'static, T: Send + Sync + 'static,
-            R: Send + Sync + 'static, H: $handler<HandlerState, T, R> {
-            async fn execute(&self, context: MessageContext, state: &mut HandlerState,
-                value: Payload<T>, handler: &H, out: &Collector<R>) -> HandlerResult {
+            R: Send + Sync + 'static, E: Send + Sync + 'static, H: $handler<HandlerState, T, R, E> {
+            async fn execute(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
+                value: Payload<T>, handler: &H) -> HandlerResult {
                 let context = self.client.request_context(context);
                 let request = tokio::select! {
                     biased;
                     _ = context.cancelled() => return Err(cancelled()),
-                    request = handler.build_request(context.clone(), state, value, self.client.native()) => request?,
+                    request = handler.build_request(context.clone(), sc, state, value, self.client.native()) => request?,
                 };
                 let mut result = tokio::select! {
                     biased;
@@ -101,7 +100,7 @@ macro_rules! single_operation {
                 let mapped = tokio::select! {
                     biased;
                     _ = context.cancelled() => Err(cancelled()),
-                    result = handler.handle_result(context.clone(), state, &mut result, out) => result,
+                    result = handler.handle_result(context.clone(), sc, state, &mut result) => result,
                 };
                 // Includes a GetObject ByteStream on success, error and cancellation.
                 drop(result);
@@ -118,29 +117,28 @@ single_operation!(PutObjectHandler, PutObjectOperation, put_object, PutObjectFlu
 single_operation!(DeleteObjectHandler, DeleteObjectOperation, delete_object, DeleteObjectFluentBuilder, DeleteObjectOutput);
 
 #[async_trait]
-pub trait ListObjectsHandler<HandlerState, T, R>: Send + Sync
-where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static {
-    async fn build_request(&self, context: MessageContext, state: &mut HandlerState,
+pub trait ListObjectsHandler<HandlerState, T, R, E>: Send + Sync
+where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static, E: Send + Sync + 'static {
+    async fn build_request(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
         value: Payload<T>, client: &Client)
         -> Result<aws_sdk_s3::operation::list_objects_v2::builders::ListObjectsV2FluentBuilder, HandlerError>;
-    async fn handle_page(&self, context: MessageContext, state: &mut HandlerState,
-        page: &mut aws_sdk_s3::operation::list_objects_v2::ListObjectsV2Output,
-        out: &Collector<R>) -> HandlerResult;
+    async fn handle_page(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
+        page: &mut aws_sdk_s3::operation::list_objects_v2::ListObjectsV2Output) -> HandlerResult;
 }
 pub struct ListObjectsOperation { client: S3Client }
 impl ListObjectsOperation { pub fn new(client: S3Client) -> Self { Self { client } } }
 #[async_trait]
-impl<HandlerState, T, R, H> Operation<HandlerState, T, R, H> for ListObjectsOperation
+impl<HandlerState, T, R, E, H> Operation<HandlerState, T, R, E, H> for ListObjectsOperation
 where HandlerState: Send + 'static, T: Send + Sync + 'static,
-    R: Send + Sync + 'static, H: ListObjectsHandler<HandlerState, T, R> {
-    async fn execute(&self, context: MessageContext, state: &mut HandlerState,
-        value: Payload<T>, handler: &H, out: &Collector<R>) -> HandlerResult {
+    R: Send + Sync + 'static, E: Send + Sync + 'static, H: ListObjectsHandler<HandlerState, T, R, E> {
+    async fn execute(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
+        value: Payload<T>, handler: &H) -> HandlerResult {
         // One deadline covers every page and its mapper, including body reads.
         let context = self.client.request_context(context);
         let request = tokio::select! {
             biased;
             _ = context.cancelled() => return Err(cancelled()),
-            request = handler.build_request(context.clone(), state, value, self.client.native()) => request?,
+            request = handler.build_request(context.clone(), sc, state, value, self.client.native()) => request?,
         };
         let mut previous_token = request.get_continuation_token().clone();
         let mut pages = request.into_paginator().send();
@@ -158,7 +156,7 @@ where HandlerState: Send + 'static, T: Send + Sync + 'static,
             tokio::select! {
                 biased;
                 _ = context.cancelled() => return Err(cancelled()),
-                result = handler.handle_page(context.clone(), state, &mut page, out) => result?,
+                result = handler.handle_page(context.clone(), sc, state, &mut page) => result?,
             }
             if truncated {
                 if next_token.as_deref().is_none_or(str::is_empty) || next_token == previous_token {

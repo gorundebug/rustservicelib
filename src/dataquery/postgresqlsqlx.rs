@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use futures::TryStreamExt;
 use sqlx::{PgPool, postgres::{PgArguments, PgQueryResult, PgRow}};
 
-use super::{Collector, HandlerError, HandlerResult, Operation};
+use super::{StreamContext, HandlerError, HandlerResult, Operation};
 use crate::runtime::{common::{MessageContext, Payload}};
 
 /// SQL and values remain separate. Build arguments with sqlx::Arguments::add.
@@ -14,24 +14,24 @@ pub struct Query {
 }
 
 #[async_trait]
-pub trait QueryBuilder<HandlerState, T>: Send + Sync
-where HandlerState: Send + 'static, T: Send + Sync + 'static {
-    async fn build_query(&self, context: MessageContext, state: &mut HandlerState,
+pub trait QueryBuilder<HandlerState, T, R, E>: Send + Sync
+where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static, E: Send + Sync + 'static {
+    async fn build_query(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
         value: Payload<T>) -> Result<Query, HandlerError>;
 }
 
 #[async_trait]
-pub trait RowsHandler<HandlerState, T, R>: QueryBuilder<HandlerState, T>
-where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static {
-    async fn handle_row(&self, context: MessageContext, state: &mut HandlerState,
-        row: PgRow, out: &Collector<R>) -> HandlerResult;
+pub trait RowsHandler<HandlerState, T, R, E>: QueryBuilder<HandlerState, T, R, E>
+where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static, E: Send + Sync + 'static {
+    async fn handle_row(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
+        row: PgRow) -> HandlerResult;
 }
 
 #[async_trait]
-pub trait ExecuteHandler<HandlerState, T, R>: QueryBuilder<HandlerState, T>
-where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static {
-    async fn handle_result(&self, context: MessageContext, state: &mut HandlerState,
-        result: PgQueryResult, out: &Collector<R>) -> HandlerResult;
+pub trait ExecuteHandler<HandlerState, T, R, E>: QueryBuilder<HandlerState, T, R, E>
+where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static, E: Send + Sync + 'static {
+    async fn handle_result(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
+        result: PgQueryResult) -> HandlerResult;
 }
 
 fn operation_context(context: MessageContext, timeout: std::time::Duration) -> MessageContext {
@@ -77,13 +77,13 @@ impl RowsOperation {
 }
 
 #[async_trait]
-impl<HandlerState, T, R, H> Operation<HandlerState, T, R, H> for RowsOperation
-where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static,
-    H: RowsHandler<HandlerState, T, R> {
-    async fn execute(&self, context: MessageContext, state: &mut HandlerState,
-        value: Payload<T>, handler: &H, out: &Collector<R>) -> HandlerResult {
+impl<HandlerState, T, R, E, H> Operation<HandlerState, T, R, E, H> for RowsOperation
+where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static, E: Send + Sync + 'static,
+    H: RowsHandler<HandlerState, T, R, E> {
+    async fn execute(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
+        value: Payload<T>, handler: &H) -> HandlerResult {
         let context = operation_context(context, self.operation_timeout);
-        let query = handler.build_query(context.clone(), state, value).await?;
+        let query = handler.build_query(context.clone(), sc, state, value).await?;
         let mut connection = tokio::select! {
             biased;
             _ = context.cancelled() => return Err(cancelled()),
@@ -99,7 +99,7 @@ where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + '
                 };
                 let Some(row) = row else { break; };
                 // Do not drop an application mapper halfway through its work.
-                handler.handle_row(context.clone(), state, row, out).await?;
+                handler.handle_row(context.clone(), sc, state, row).await?;
             }
             Ok(())
         }.await;
@@ -124,13 +124,13 @@ impl ExecuteOperation {
 }
 
 #[async_trait]
-impl<HandlerState, T, R, H> Operation<HandlerState, T, R, H> for ExecuteOperation
-where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static,
-    H: ExecuteHandler<HandlerState, T, R> {
-    async fn execute(&self, context: MessageContext, state: &mut HandlerState,
-        value: Payload<T>, handler: &H, out: &Collector<R>) -> HandlerResult {
+impl<HandlerState, T, R, E, H> Operation<HandlerState, T, R, E, H> for ExecuteOperation
+where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static, E: Send + Sync + 'static,
+    H: ExecuteHandler<HandlerState, T, R, E> {
+    async fn execute(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
+        value: Payload<T>, handler: &H) -> HandlerResult {
         let context = operation_context(context, self.operation_timeout);
-        let query = handler.build_query(context.clone(), state, value).await?;
+        let query = handler.build_query(context.clone(), sc, state, value).await?;
         let mut connection = tokio::select! {
             biased;
             _ = context.cancelled() => return Err(cancelled()),
@@ -144,7 +144,7 @@ where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + '
         match result {
             Ok(result) => {
                 drop(connection);
-                handler.handle_result(context.clone(), state, result, out).await?;
+                handler.handle_result(context.clone(), sc, state, result).await?;
                 // Mapping is cooperative: finish it before finalization, but do
                 // not report success if its invocation deadline has elapsed.
                 if context.is_cancelled() { return Err(cancelled()); }

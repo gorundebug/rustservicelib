@@ -1,8 +1,8 @@
 use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
 use async_trait::async_trait;
-use servicelib::{dataquery::{self, BeginRequest, Collector, EndpointHandler, HandlerError, HandlerResult, Operation},
+use servicelib::{dataquery::{self, BeginRequest, StreamContext, EndpointHandler, HandlerError, HandlerResult, Operation},
     operators::QueryStream, runtime::{
-    common::{Consumer, MessageContext, Payload, RuntimeStream},
+    common::{Consumer, MessageContext, Payload},
     config::{QueryStreamConfig, StreamConfig}, environment::{Lifecycle, RuntimeEnvironment}}};
 use tokio::sync::Notify;
 
@@ -16,12 +16,14 @@ struct Probe {
 struct Handler(Arc<Probe>);
 #[async_trait]
 impl EndpointHandler<(), (), ()> for Handler {
-    async fn begin_request(&self, context: MessageContext, _: &dyn RuntimeStream)
+    async fn begin_request(&self, context: MessageContext, sc: &StreamContext<'_, (), ()>)
         -> Result<BeginRequest<()>, HandlerError> {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
         Ok(BeginRequest { context, state: (), error: None })
     }
-    async fn end_request(&self, context: MessageContext, _: &dyn RuntimeStream,
-        state: Option<()>, result: &HandlerResult, _: &Collector<()>, _: &Collector<()>) {
+    async fn end_request(&self, context: MessageContext, sc: &StreamContext<'_, (), ()>,
+        result: &HandlerResult, state: Option<()>) {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
         assert!(context.is_cancelled());
         assert_eq!(state, Some(()));
         assert!(result.is_err());
@@ -32,9 +34,10 @@ impl EndpointHandler<(), (), ()> for Handler {
 }
 struct WaitForCancellation(Arc<Probe>);
 #[async_trait]
-impl Operation<(), (), (), Handler> for WaitForCancellation {
-    async fn execute(&self, context: MessageContext, _: &mut (), _: Payload<()>,
-        _: &Handler, _: &Collector<()>) -> HandlerResult {
+impl Operation<(), (), (), (), Handler> for WaitForCancellation {
+    async fn execute(&self, context: MessageContext, sc: &StreamContext<'_, (), ()>, _: &mut (), _: Payload<()>,
+        _: &Handler) -> HandlerResult {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
         self.0.entered.notify_one();
         context.cancelled().await;
         Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled").into())
@@ -113,28 +116,31 @@ async fn endpoint_metrics_include_completion_and_release_after_end() {
     use servicelib::runtime::config::{CallSemantics, RuntimeConfig, RuntimeDataConnectorConfig,
         RuntimeEndpointConfig, PostgreSQLSQLxDataConnectorConfig, PostgreSQLQueryOperation,
         QueryEndpointConfig};
-    struct MetricsHandler { environment: RuntimeEnvironment, failed: bool }
+    struct MetricsHandler { failed: bool }
     #[async_trait]
     impl EndpointHandler<(), (), ()> for MetricsHandler {
-        async fn begin_request(&self, context: MessageContext, _: &dyn RuntimeStream)
+        async fn begin_request(&self, context: MessageContext, sc: &StreamContext<'_, (), ()>)
             -> Result<BeginRequest<()>, HandlerError> {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
             Ok(BeginRequest { context, state: (), error: None })
         }
-        async fn end_request(&self, context: MessageContext, _: &dyn RuntimeStream,
-            state: Option<()>, result: &HandlerResult, out: &Collector<()>, _: &Collector<()>) {
+        async fn end_request(&self, context: MessageContext, sc: &StreamContext<'_, (), ()>,
+            result: &HandlerResult, state: Option<()>) {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
             assert_eq!(state, Some(()));
             assert_eq!(result.is_err(), self.failed);
-            assert!(self.environment.metrics().render_prometheus().contains(
+            assert!(sc.stream.environment().metrics().render_prometheus().contains(
                 "dataquery_endpoint_active_requests{connector=\"database\",endpoint=\"rows\",operation=\"Rows\"} 1"));
-            out.collect(context, ()).await;
+            sc.collect(context, ()).await;
         }
     }
     struct Emit { count: usize, fail: bool }
     #[async_trait]
-    impl Operation<(), (), (), MetricsHandler> for Emit {
-        async fn execute(&self, context: MessageContext, _: &mut (), _: Payload<()>,
-            _: &MetricsHandler, out: &Collector<()>) -> HandlerResult {
-            for _ in 0..self.count { out.collect(context.clone(), ()).await; }
+    impl Operation<(), (), (), (), MetricsHandler> for Emit {
+        async fn execute(&self, context: MessageContext, sc: &StreamContext<'_, (), ()>, _: &mut (), _: Payload<()>,
+            _: &MetricsHandler) -> HandlerResult {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
+            for _ in 0..self.count { sc.collect(context.clone(), ()).await; }
             if self.fail { return Err(std::io::Error::other("private query text").into()); }
             Ok(())
         }
@@ -156,7 +162,7 @@ async fn endpoint_metrics_include_completion_and_release_after_end() {
             stream: StreamConfig::new(3, "query"), endpoint_id: 2,
         }, environment.clone()).unwrap();
         let endpoint = dataquery::make_endpoint_consumer(&stream,
-            MetricsHandler { environment: environment.clone(), failed: fail || cancelled },
+            MetricsHandler { failed: fail || cancelled },
             Emit { count, fail }).unwrap();
         let context = MessageContext::new();
         if cancelled { context.cancel(); }
@@ -181,36 +187,48 @@ async fn query_end_does_not_wait_for_task_pool_downstream() {
     struct EmitHandler(Arc<AtomicUsize>);
     #[async_trait]
     impl EndpointHandler<(), i32, ()> for EmitHandler {
-        async fn begin_request(&self, context: MessageContext, _: &dyn RuntimeStream) -> Result<BeginRequest<()>, HandlerError> {
+        async fn begin_request(&self, context: MessageContext, sc: &StreamContext<'_, i32, ()>) -> Result<BeginRequest<()>, HandlerError> {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
+            assert_eq!(sc.stream.config().stream().properties.get("requestBudgetMs"), Some(&serde_json::json!(1000)));
             Ok(BeginRequest {context, state: (), error: None})
         }
-        async fn end_request(&self, context: MessageContext, _: &dyn RuntimeStream,
-            _: Option<()>, result: &HandlerResult, out: &Collector<i32>, _: &Collector<()>) {
+        async fn end_request(&self, context: MessageContext, sc: &StreamContext<'_, i32, ()>,
+            result: &HandlerResult, _: Option<()>) {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
             assert!(result.is_ok());
+            assert_eq!(sc.stream.config().stream().properties.get("requestBudgetMs"), Some(&serde_json::json!(1000)));
             self.0.fetch_add(1, Ordering::SeqCst);
-            out.collect(context, 99).await;
+            sc.collect(context.clone(), 99).await;
+            context.cancel(); // Native invocation finished, not queued graph work.
         }
     }
     struct Emit;
     #[async_trait]
-    impl Operation<(), (), i32, EmitHandler> for Emit {
-        async fn execute(&self, context: MessageContext, _: &mut (), _: Payload<()>,
-            _: &EmitHandler, out: &Collector<i32>) -> HandlerResult {
-            out.collect(context, 42).await; Ok(())
+    impl Operation<(), (), i32, (), EmitHandler> for Emit {
+        async fn execute(&self, context: MessageContext, sc: &StreamContext<'_, i32, ()>, _: &mut (), _: Payload<()>,
+            _: &EmitHandler) -> HandlerResult {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
+            assert_eq!(sc.stream.config().stream().properties.get("requestBudgetMs"), Some(&serde_json::json!(1000)));
+            let native = context.child();
+            sc.collect(native.clone(), 42).await;
+            native.cancel();
+            Ok(())
         }
     }
     struct Slow {
         entered: Arc<Notify>, release: Arc<Notify>, values: Arc<std::sync::Mutex<Vec<i32>>>,
     }
     impl Consumer<i32> for Slow {
-        async fn consume(&self, _: MessageContext, value: Payload<i32>) {
+        async fn consume(&self, context: MessageContext, value: Payload<i32>) {
             if *value == 42 { self.entered.notify_one(); self.release.notified().await; }
+            assert!(!context.is_cancelled(), "native completion cancelled queued graph output");
             self.values.lock().unwrap().push(*value);
         }
     }
     tokio::time::timeout(std::time::Duration::from_secs(3), async {
         let environment = RuntimeEnvironment::with_metrics(CallSemantics::FunctionCall, Metrics::noop());
-        let config = QueryStreamConfig {stream: StreamConfig::new(1, "query"), endpoint_id: 1};
+        let mut config = QueryStreamConfig {stream: StreamConfig::new(1, "query"), endpoint_id: 1};
+        config.stream.properties.insert("requestBudgetMs".into(), serde_json::json!(1000));
         let mut output = StreamConfig::new(2, "slow"); output.id_source = 1;
         environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
             CallSemantics::FunctionCall, [],
@@ -297,12 +315,14 @@ async fn concurrent_requests_keep_state_and_finalize_once() {
     }
     #[async_trait]
     impl EndpointHandler<usize, (), ()> for ConcurrentHandler {
-        async fn begin_request(&self, context: MessageContext, _: &dyn RuntimeStream)
+        async fn begin_request(&self, context: MessageContext, sc: &StreamContext<'_, (), ()>)
             -> Result<BeginRequest<usize>, HandlerError> {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
             Ok(BeginRequest { context, state: self.next.fetch_add(1, Ordering::SeqCst), error: None })
         }
-        async fn end_request(&self, _: MessageContext, _: &dyn RuntimeStream,
-            state: Option<usize>, result: &HandlerResult, _: &Collector<()>, _: &Collector<()>) {
+        async fn end_request(&self, _: MessageContext, sc: &StreamContext<'_, (), ()>,
+            result: &HandlerResult, state: Option<usize>) {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
             let state = state.unwrap();
             assert_eq!(result.is_err(), state % 2 == 1);
             self.ends.lock().unwrap().push(state);
@@ -310,14 +330,15 @@ async fn concurrent_requests_keep_state_and_finalize_once() {
     }
     struct ConcurrentOperation(Arc<tokio::sync::Barrier>);
     #[async_trait]
-    impl Operation<usize, (), (), ConcurrentHandler> for ConcurrentOperation {
-        async fn execute(&self, context: MessageContext, state: &mut usize, _: Payload<()>,
-            _: &ConcurrentHandler, out: &Collector<()>) -> HandlerResult {
+    impl Operation<usize, (), (), (), ConcurrentHandler> for ConcurrentOperation {
+        async fn execute(&self, context: MessageContext, sc: &StreamContext<'_, (), ()>, state: &mut usize, _: Payload<()>,
+            _: &ConcurrentHandler) -> HandlerResult {
+        assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
             let original = *state;
             self.0.wait().await;
             tokio::task::yield_now().await;
             assert_eq!(*state, original);
-            out.collect(context, ()).await;
+            sc.collect(context, ()).await;
             if original % 2 == 1 { return Err(std::io::Error::other("partial request failure").into()); }
             Ok(())
         }

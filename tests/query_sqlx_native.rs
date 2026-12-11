@@ -2,17 +2,17 @@
 use std::{sync::{Arc, atomic::{AtomicUsize, Ordering}}, time::Duration};
 use async_trait::async_trait;
 use sqlx::{Arguments, Row, PgPool, postgres::{PgPoolOptions, PgArguments, PgRow, PgQueryResult}};
-use servicelib::{MessageContext, Payload, dataquery::{self, BeginRequest, Collector,
+use servicelib::{MessageContext, Payload, dataquery::{self, BeginRequest, StreamContext,
     EndpointHandler, HandlerError, HandlerResult, postgresqlsqlx::{self, QueryBuilder, RowsHandler, ExecuteHandler}},
-    operators::QueryStream, runtime::{common::{Consumer, RuntimeStream},
+    operators::QueryStream, runtime::{common::{Consumer},
     config::{CallSemantics, QueryStreamConfig, StreamConfig}, environment::{RuntimeEnvironment, metrics::Metrics}}};
 
 #[derive(Default)]
 struct Probe { rows: AtomicUsize, ends: AtomicUsize, errors: AtomicUsize }
 struct Handler { probe: Arc<Probe>, mapper_error: bool, wait_deadline: bool, typed: bool }
 #[async_trait]
-impl QueryBuilder<(), String> for Handler {
-    async fn build_query(&self, _: MessageContext, _: &mut (), value: Payload<String>) -> Result<postgresqlsqlx::Query, HandlerError> {
+impl QueryBuilder<(), String, (), ()> for Handler {
+    async fn build_query(&self, _: MessageContext, _sc: &StreamContext<'_, (), ()>, _: &mut (), value: Payload<String>) -> Result<postgresqlsqlx::Query, HandlerError> {
         if self.typed {
             let mut arguments = PgArguments::default();
             arguments.add((*value).clone())?;
@@ -22,8 +22,8 @@ impl QueryBuilder<(), String> for Handler {
     }
 }
 #[async_trait]
-impl RowsHandler<(), String, ()> for Handler {
-    async fn handle_row(&self, _: MessageContext, _: &mut (), row: PgRow, _: &Collector<()>) -> HandlerResult {
+impl RowsHandler<(), String, (), ()> for Handler {
+    async fn handle_row(&self, _: MessageContext, _sc: &StreamContext<'_, (), ()>, _: &mut (), row: PgRow) -> HandlerResult {
         if self.typed {
             assert_eq!(row.try_get::<String, _>("key")?, "bound-'key");
             assert_eq!(row.try_get::<Option<String>, _>("optional")?, None);
@@ -42,8 +42,8 @@ impl RowsHandler<(), String, ()> for Handler {
     }
 }
 #[async_trait]
-impl ExecuteHandler<(), String, ()> for Handler {
-    async fn handle_result(&self, context: MessageContext, _: &mut (), _: PgQueryResult, _: &Collector<()>) -> HandlerResult {
+impl ExecuteHandler<(), String, (), ()> for Handler {
+    async fn handle_result(&self, context: MessageContext, _sc: &StreamContext<'_, (), ()>, _: &mut (), _: PgQueryResult) -> HandlerResult {
         self.probe.rows.fetch_add(1, Ordering::SeqCst);
         if self.wait_deadline { context.cancelled().await; }
         Ok(())
@@ -51,10 +51,10 @@ impl ExecuteHandler<(), String, ()> for Handler {
 }
 #[async_trait]
 impl EndpointHandler<(), (), ()> for Handler {
-    async fn begin_request(&self, context: MessageContext, _: &dyn RuntimeStream) -> Result<BeginRequest<()>, HandlerError> {
+    async fn begin_request(&self, context: MessageContext, _sc: &StreamContext<'_, (), ()>) -> Result<BeginRequest<()>, HandlerError> {
         Ok(BeginRequest { context, state: (), error: None })
     }
-    async fn end_request(&self, _: MessageContext, _: &dyn RuntimeStream, state: Option<()>, result: &HandlerResult, _: &Collector<()>, _: &Collector<()>) {
+    async fn end_request(&self, _: MessageContext, _sc: &StreamContext<'_, (), ()>, result: &HandlerResult, state: Option<()>) {
         assert_eq!(state, Some(()));
         self.probe.ends.fetch_add(1, Ordering::SeqCst);
         self.probe.errors.fetch_add(usize::from(result.is_err()), Ordering::SeqCst);
@@ -131,14 +131,14 @@ struct GatedRows {
     pool: PgPool,
 }
 #[async_trait]
-impl QueryBuilder<(), String> for GatedRows {
-    async fn build_query(&self, _: MessageContext, _: &mut (), value: Payload<String>) -> Result<postgresqlsqlx::Query, HandlerError> {
+impl QueryBuilder<(), String, (), ()> for GatedRows {
+    async fn build_query(&self, _: MessageContext, _sc: &StreamContext<'_, (), ()>, _: &mut (), value: Payload<String>) -> Result<postgresqlsqlx::Query, HandlerError> {
         Ok(postgresqlsqlx::Query { sql: (*value).clone(), arguments: PgArguments::default() })
     }
 }
 #[async_trait]
-impl RowsHandler<(), String, ()> for GatedRows {
-    async fn handle_row(&self, context: MessageContext, _: &mut (), row: PgRow, out: &Collector<()>) -> HandlerResult {
+impl RowsHandler<(), String, (), ()> for GatedRows {
+    async fn handle_row(&self, context: MessageContext, sc: &StreamContext<'_, (), ()>, _: &mut (), row: PgRow) -> HandlerResult {
         let index = self.probe.rows.fetch_add(1, Ordering::SeqCst) + 1;
         assert_eq!(row.try_get::<i32, _>(0)?, index as i32);
         if index == 1 {
@@ -148,16 +148,16 @@ impl RowsHandler<(), String, ()> for GatedRows {
                 _ = context.cancelled() => return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "fixture deadline").into()),
             }
         }
-        out.collect(context, ()).await;
+        sc.collect(context, ()).await;
         Ok(())
     }
 }
 #[async_trait]
 impl EndpointHandler<(), (), ()> for GatedRows {
-    async fn begin_request(&self, context: MessageContext, _: &dyn RuntimeStream) -> Result<BeginRequest<()>, HandlerError> {
+    async fn begin_request(&self, context: MessageContext, _sc: &StreamContext<'_, (), ()>) -> Result<BeginRequest<()>, HandlerError> {
         Ok(BeginRequest { context, state: (), error: None })
     }
-    async fn end_request(&self, _: MessageContext, _: &dyn RuntimeStream, state: Option<()>, result: &HandlerResult, _: &Collector<()>, _: &Collector<()>) {
+    async fn end_request(&self, _: MessageContext, _sc: &StreamContext<'_, (), ()>, result: &HandlerResult, state: Option<()>) {
         assert_eq!(state, Some(()));
         assert!(result.is_ok(), "{result:?}");
         // With max_connections=1 this succeeds only after releasing the lease.
