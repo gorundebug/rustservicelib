@@ -196,9 +196,9 @@ impl EndpointHandler<(), u32, u32, String> for Handler {
         &self,
         context: MessageContext,
         _stream: StreamContext<u32, u32, String>,
-    ) -> (MessageContext, ()) {
+    ) -> Result<(MessageContext, ()), Box<dyn std::error::Error + Send + Sync>> {
         self.events.lock().unwrap().push("begin");
-        (context, ())
+        Ok((context, ()))
     }
 
     async fn consume_message(

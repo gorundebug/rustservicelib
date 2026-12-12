@@ -416,11 +416,10 @@ where
             self.input.endpoint_id(),
         );
         let started = self.metrics.request_start();
-        let (stream, admission) = StreamContext::scoped(self.input.clone());
+        let stream = StreamContext::new(self.input.clone());
         let (context, mut state) = match self.function.begin_request(context, stream.clone()).await {
             Ok(begun) => begun,
             Err(error) => {
-                admission.store(false, Ordering::Release);
                 tracing::error!(%error, "cron BeginRequest failed");
                 self.metrics.request_end(started, false);
                 return;
@@ -473,7 +472,6 @@ where
             self.pending.lock().expect("cron pending-result lock poisoned").remove(&stream_id);
             self.metrics.pending_remove(&stream_id);
         }
-        admission.store(false, Ordering::Release);
         let cleanup = self.function.end_request(context, stream, &result, &mut state).await;
         if let Err(error) = &result {
             tracing::error!(%error, "cron request failed");

@@ -280,6 +280,9 @@ make api-check
 ```
 
 The generated Rust API is committed so standalone checkouts do not need the Go repository.
+The API generator requires PyYAML (`scripts/requirements-api.txt`). Set `PYTHON`
+to a Python environment containing it when running the API commands; the Docker
+test image includes this dependency.
 
 ---
 
@@ -340,3 +343,8 @@ references avoid ownership cycles through business functions; keep the generated
 service alive while using its handles. Do not invoke them before graph binding.
 Concurrent invocation state does not change shared Join keys or storage: use
 appropriate business/correlation keys when the body contains a shared Join.
+
+## Endpoint lifecycle
+
+[Endpoint lifecycle](docs/endpoint-lifecycle.md) describes Begin rejection, successful completion, result callbacks,
+Query resources, asynchronous delivery and bounded shutdown across connectors.

@@ -213,11 +213,15 @@ impl Lifecycle for AxumDataSource {
             .expect("HTTP datasource shutdown lock poisoned")
             .cancel();
         let drain = async {
-            if let Some(task) = self.server_task.lock().await.take() {
-                task.await
+            let mut slot = self.server_task.lock().await;
+            if let Some(task) = slot.as_mut() {
+                let joined = task.await;
+                slot.take();
+                joined
                     .map_err(|error| RuntimeError::Transport(error.to_string()))?
                     .map_err(RuntimeError::Transport)?;
             }
+            drop(slot);
             // A disconnected client no longer owns its transport future, but
             // its accepted handler still has to finish before graph teardown.
             self.request_tasks.wait().await;
@@ -225,7 +229,7 @@ impl Lifecycle for AxumDataSource {
         };
         tokio::select! {
             result = drain => result?,
-            _ = context.cancelled() => {},
+            _ = context.cancelled() => return Err(RuntimeError::ContextCancelled),
         }
         *self
             .started

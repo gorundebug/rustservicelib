@@ -41,7 +41,7 @@ pub trait EndpointHandler<H,T,R,E>:Send+Sync where H:Send+'static,T:Send+Sync+'s
 struct Pending<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static>{id:String,state:Arc<AsyncMutex<H>>,result:Arc<ResultContext<H,T,R,E>>,gate:RwLock<()>,context:MessageContext}
 #[async_trait]
 trait Endpoint:Send+Sync {async fn start(self:Arc<Self>,config:NatsDataConnectorConfig,context:MessageContext)->RuntimeResult<()>;async fn stop(&self,context:MessageContext)->RuntimeResult<()>;}
-struct Running {stop:CancellationToken,context:MessageContext,task:JoinHandle<()>,error_task:JoinHandle<()>,connection:Arc<Connection>}
+struct Running {stop:CancellationToken,context:MessageContext,task:Option<JoinHandle<()>>,error_task:Option<JoinHandle<()>>,connection:Arc<Connection>}
 pub struct NatsDataSource {environment:RuntimeEnvironment,config:NatsDataConnectorConfig,endpoints:Mutex<Vec<Arc<dyn Endpoint>>>,started:AsyncMutex<bool>}
 impl NatsDataSource{
     pub fn from_config(environment:RuntimeEnvironment,config:&NatsDataConnectorConfig)->RuntimeResult<Arc<Self>> {config.validate()?;Ok(Arc::new(Self{environment,config:config.clone(),endpoints:Mutex::new(vec![]),started:AsyncMutex::new(false)}))}
@@ -59,14 +59,14 @@ impl DataSource for NatsDataSource {fn id(&self)->i32{self.config.id} fn name(&s
 #[async_trait]
 impl Lifecycle for NatsDataSource{
     async fn start(&self,context:MessageContext)->RuntimeResult<()>{
-        let mut started=self.started.lock().await;if *started{return Err(RuntimeError::ResourceAlreadyStarted(self.config.name.clone()));}
+        let mut started=tokio::select!{value=self.started.lock()=>value,_=context.cancelled()=>return Err(RuntimeError::ContextCancelled)};if *started{return Err(RuntimeError::ResourceAlreadyStarted(self.config.name.clone()));}
         let endpoints=self.endpoints.lock().unwrap().clone();let mut active:Vec<Arc<dyn Endpoint>>=vec![];
         for endpoint in endpoints {if let Err(e)=endpoint.clone().start(self.config.clone(),context.child()).await{for e in active{let _=e.stop(MessageContext::with_timeout(self.config.operation_timeout())).await;}return Err(e);}active.push(endpoint);}
         *started=true;Ok(())
     }
     async fn stop(&self,context:MessageContext)->RuntimeResult<()>{
-        let mut started=self.started.lock().await;let endpoints=self.endpoints.lock().unwrap().clone();let mut result=Ok(());
-        for endpoint in endpoints {if let Err(e)=endpoint.stop(context.clone()).await{result=Err(e);}}*started=false;result
+        let mut started=tokio::select!{value=self.started.lock()=>value,_=context.cancelled()=>return Err(RuntimeError::ContextCancelled)};let endpoints=self.endpoints.lock().unwrap().clone();let mut result=Ok(());
+        for endpoint in endpoints {if let Err(e)=endpoint.stop(context.clone()).await{result=Err(e);}}if result.is_ok(){*started=false;}result
     }
 }
 pub struct NatsEndpoint<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static>{config:NatsEndpointConfig,stream:StreamContext<T,R,E>,handler:Arc<F>,pending:Mutex<Option<Arc<Pending<H,T,R,E>>>>,running:AsyncMutex<Option<Running>>,metrics:DataSourceEndpointMetrics,observations:SourceMetrics}
@@ -84,16 +84,20 @@ impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,
         let _span=span;
         if context.stream_id().is_none(){context=context.with_stream_id(new_stream_id());}
         let started=self.metrics.request_start();
-        let begin=tokio::select!{biased;_=owner.cancelled()=>Err(Box::new(RuntimeError::ContextCancelled) as HandlerError),value=self.handler.begin_request(context,self.stream.clone())=>value};
+        let begin=self.handler.begin_request(context,self.stream.clone()).await;
         let (context,state)=match begin {Ok(v)=>v,Err(e)=>{self.metrics.request_end(started,false);self.handler.on_error(owner.clone(),self.stream.clone(),e).await;return;}};
         let state=Arc::new(AsyncMutex::new(state));let result=Arc::new(ResultContext{callbacks:Mutex::new(HashMap::new()),done:CancellationToken::new()});
         let pending=Arc::new(Pending{id:context.stream_id().unwrap_or("").to_string(),state:state.clone(),result:result.clone(),gate:RwLock::new(()),context:context.clone()});
-        *self.pending.lock().unwrap()=Some(pending.clone());self.metrics.pending_add(&pending.id);
-        let outcome=tokio::select!{biased;_=owner.cancelled()=>Err(Box::new(RuntimeError::ContextCancelled) as HandlerError),_=context.cancelled()=>Err(Box::new(RuntimeError::ContextCancelled) as HandlerError),r=self.handler.consume_message(context.clone(),self.stream.clone(),state.clone(),message,result.clone())=>r};
-        let outcome=if outcome.is_ok(){tokio::select!{biased;_=owner.cancelled()=>Err(Box::new(RuntimeError::ContextCancelled) as HandlerError),_=context.cancelled()=>Err(Box::new(RuntimeError::ContextCancelled) as HandlerError),_=result.done.cancelled()=>Ok(())}}else{outcome};
+        let has_result = self.stream.result_stream().is_some();
+        if has_result { *self.pending.lock().unwrap()=Some(pending.clone());self.metrics.pending_add(&pending.id); }
+        // Cancelling a context must not drop a handler with an admitted nested Sink.
+        // Await cooperative cleanup before retiring callbacks or invoking End.
+        let outcome=self.handler.consume_message(context.clone(),self.stream.clone(),state.clone(),message,result.clone()).await;
+        let outcome=if outcome.is_ok() && (owner.is_cancelled() || context.is_cancelled()) {Err(Box::new(RuntimeError::ContextCancelled) as HandlerError)} else {outcome};
+        let outcome=if outcome.is_ok() && has_result {tokio::select!{biased;_=owner.cancelled()=>Err(Box::new(RuntimeError::ContextCancelled) as HandlerError),_=context.cancelled()=>Err(Box::new(RuntimeError::ContextCancelled) as HandlerError),_=result.done.cancelled()=>Ok(())}}else{outcome};
         *self.pending.lock().unwrap()=None;
         let _retire=pending.gate.write().await;
-        result.done();result.callbacks.lock().unwrap().clear();self.metrics.pending_remove(&pending.id);
+        result.done();result.callbacks.lock().unwrap().clear();if has_result { self.metrics.pending_remove(&pending.id); }
         self.handler.end_request(context,self.stream.clone(),&outcome,state).await;
         self.metrics.request_end(started,outcome.is_ok());
     }
@@ -112,28 +116,49 @@ impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,
         }).await?;
         let stop=CancellationToken::new();let task_stop=stop.clone();let owner=context.child();let task_context=owner.clone();let endpoint=self.clone();
         let error_endpoint=self.clone();let error_context=owner.clone();let error_stop=stop.clone();
-        let error_task=tokio::spawn(async move{loop{tokio::select!{biased;_=error_stop.cancelled()=>break,_=error_context.cancelled()=>break,error=errors.recv()=>{let Some(error)=error else{break};tokio::select!{_=error_stop.cancelled()=>break,_=error_context.cancelled()=>break,_=error_endpoint.handler.on_error(error_context.clone(),error_endpoint.stream.clone(),Box::new(error))=>{}}}}}});
+        let error_task=tokio::spawn(async move{loop{tokio::select!{biased;_=error_stop.cancelled()=>break,_=error_context.cancelled()=>break,error=errors.recv()=>{let Some(error)=error else{break};error_endpoint.handler.on_error(error_context.clone(),error_endpoint.stream.clone(),Box::new(error)).await;}}}});
         let task=tokio::spawn(async move{loop{tokio::select!{biased;
             _=task_stop.cancelled()=>break,_=task_context.cancelled()=>break,
             message=messages.next()=>match message{Some(Ok(message))=>endpoint.request(&task_context,message).await,Some(Err(error))=>endpoint.handler.on_error(task_context.clone(),endpoint.stream.clone(),Box::new(error)).await,None=>{endpoint.handler.on_error(task_context.clone(),endpoint.stream.clone(),"NATS subscription closed".into()).await;break;}}
         }}});
-        *running=Some(Running{stop,context:owner,task,error_task,connection});Ok(())
+        *running=Some(Running{stop,context:owner,task:Some(task),error_task:Some(error_task),connection});Ok(())
     }
     async fn stop(&self,context:MessageContext)->RuntimeResult<()>{
-        let Some(mut running)=self.running.lock().await.take() else{return Ok(())};running.stop.cancel();running.error_task.abort();let _=running.error_task.await;
-        let limit=context.clone().with_timeout_limit(std::time::Duration::from_secs(30));
-        let drained=tokio::select!{_=limit.cancelled()=>false,r=&mut running.task=>{r.map_err(transport)?;true}};
-        if !drained{running.context.cancel();running.task.abort();let _=running.task.await;*self.pending.lock().unwrap()=None;return Err(RuntimeError::ContextCancelled);}
-        running.connection.drain(&limit,std::time::Duration::from_secs(5)).await
+        let limit=context.with_timeout_limit(std::time::Duration::from_secs(30));
+        let mut slot=tokio::select! {
+            value=self.running.lock()=>value,
+            _=limit.cancelled()=>return Err(RuntimeError::ContextCancelled),
+        };
+        let Some(running)=slot.as_mut() else{return Ok(())};
+        running.stop.cancel();
+        // Retain accepted work after a stop deadline. A later Stop resumes the
+        // same drain rather than dropping the request or starting another one.
+        for task in [&mut running.task,&mut running.error_task] {
+            if let Some(handle)=task.as_mut() {
+                let joined=tokio::select! {
+                    value=handle=>value,
+                    _=limit.cancelled()=>{
+                        running.context.cancel();
+                        return Err(RuntimeError::ContextCancelled);
+                    },
+                };
+                task.take();
+                joined.map_err(transport)?;
+            }
+        }
+        running.connection.drain(&limit,std::time::Duration::from_secs(5)).await?;
+        running.context.cancel();
+        slot.take();
+        Ok(())
     }
 }
 struct Results<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static>{endpoint:Weak<NatsEndpoint<H,T,R,E,F>>}
 impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static> Consumer<R> for Results<H,T,R,E,F>{
     async fn consume(&self,context:MessageContext,value:Payload<R>){
         let Some(endpoint)=self.endpoint.upgrade() else{return};let pending=endpoint.pending.lock().unwrap().clone();let Some(pending)=pending else{return};
-        let _gate=pending.gate.read().await;if pending.result.done.is_cancelled()||context.stream_id()!=Some(pending.id.as_str()){return;}
+        let _gate=pending.gate.read().await;if pending.result.done.is_cancelled()||pending.context.is_cancelled()||context.stream_id()!=Some(pending.id.as_str()){return;}
         let id=endpoint.handler.get_message_id(&context,&endpoint.stream,pending.state.clone(),&value).await;
         let callback=pending.result.callbacks.lock().unwrap().remove(&id);
-        if let Some(callback)=callback{let keep=tokio::select!{_=pending.context.cancelled()=>false,keep=callback(context,endpoint.stream.clone(),pending.state.clone(),value)=>keep};if keep&&!pending.result.done.is_cancelled(){pending.result.callbacks.lock().unwrap().insert(id,callback);}}
+        if let Some(callback)=callback{let keep=callback(context,endpoint.stream.clone(),pending.state.clone(),value).await;if keep&&!pending.result.done.is_cancelled(){pending.result.callbacks.lock().unwrap().insert(id,callback);}}
     }
 }

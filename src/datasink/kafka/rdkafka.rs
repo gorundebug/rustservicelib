@@ -558,7 +558,7 @@ where
         &self,
         context: MessageContext,
         stream: StreamContext<T, R, E>,
-    ) -> (MessageContext, HandlerState);
+    ) -> Result<(MessageContext, HandlerState), HandlerError>;
 
     async fn consume_message(
         &self,
@@ -595,7 +595,7 @@ where
         &'owner self,
         context: MessageContext,
         stream: StreamContext<T, R, E>,
-    ) -> futures::future::BoxFuture<'future, (MessageContext, HandlerState)>
+    ) -> futures::future::BoxFuture<'future, Result<(MessageContext, HandlerState), HandlerError>>
     where
         'owner: 'future,
         Self: 'future,
@@ -936,11 +936,18 @@ where
         } else {
             context
         };
-        let (context, mut handler_state) = crate::runtime::common::instrument_if_present!(
+        let (context, mut handler_state) = match crate::runtime::common::instrument_if_present!(
             self.handler
-                .begin_request(context, self.stream_context.clone()),
+                .begin_request(context.clone(), self.stream_context.clone()),
             span.clone(),
-        );
+        ) {
+            Ok(begun) => begun,
+            Err(error) => {
+                crate::runtime::telemetry::record_error_if_present!(span.as_ref(), &error);
+                tracing::error!(%error, "sink BeginRequest failed");
+                return;
+            }
+        };
         if let Some(trace_span) = span.as_ref() {
             crate::runtime::common::event_if_enabled!(
                 trace_span,

@@ -241,3 +241,63 @@ async fn disabled_custom_source_does_not_invoke_producer() {
     assert!(matches!(wait_finished.try_recv(), Err(oneshot::error::TryRecvError::Empty)));
     data_source.stop(MessageContext::new()).await.unwrap();
 }
+
+#[tokio::test]
+async fn stopping_custom_source_keeps_accepted_handler_until_end_and_allows_retry() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::sync::Notify;
+    use servicelib::runtime::environment::RuntimeError;
+    #[derive(Default)]
+    struct Probe { entered: Notify, finalizing: Notify, release: Notify, ends: AtomicUsize }
+    struct HeldHandler(Arc<Probe>);
+    #[async_trait]
+    impl EndpointHandler<(), i32, i32, String> for HeldHandler {
+        fn concurrency(&self, _: &StreamContext<i32, i32, String>) -> usize { 1 }
+        async fn begin_request(&self, context: MessageContext, _: StreamContext<i32, i32, String>)
+            -> Result<(MessageContext, ()), HandlerError> { Ok((context, ())) }
+        async fn consume_message(&self, context: MessageContext, _: StreamContext<i32, i32, String>,
+            _: Arc<()>, _: Payload<i32>, _: Arc<ResultContext<(), i32, i32, String>>) -> HandlerResult {
+            self.0.entered.notify_one();
+            context.cancelled().await;
+            Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "stopped").into())
+        }
+        fn get_message_id(&self, _: &MessageContext, _: &StreamContext<i32, i32, String>, _: &(), _: &i32) -> String {
+            String::new()
+        }
+        async fn end_request(&self, context: MessageContext, _: StreamContext<i32, i32, String>, result: &HandlerResult, _: Arc<()>) {
+            assert!(context.is_cancelled());
+            assert!(result.is_err());
+            self.0.finalizing.notify_one();
+            self.0.release.notified().await;
+            self.0.ends.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        let environment = RuntimeEnvironment::default();
+        let endpoint = CustomEndpointConfig {
+            enabled: true, id: 10, name: "held".into(), id_data_connector: 20, tracing_enabled: false,
+        };
+        environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
+            CallSemantics::FunctionCall, [], [], [],
+            [CustomDataConnectorConfig { id: 20, name: "custom".into() }.into()],
+            [endpoint.clone().into()], []).unwrap()));
+        let input = InputStream::<i32, i32, String>::new(&InputStreamConfig {
+            stream: StreamConfig::new(1, "input"), endpoint_id: 10,
+        }, environment);
+        let probe = Arc::new(Probe::default());
+        let source = make_custom_endpoint_consumer(input, &endpoint, OneValueProducer,
+            HeldHandler(probe.clone())).unwrap();
+        let owner = MessageContext::new();
+        source.start(owner.clone()).await.unwrap();
+        probe.entered.notified().await;
+        assert!(matches!(source.stop(MessageContext::with_timeout(std::time::Duration::from_millis(20))).await,
+            Err(RuntimeError::ContextCancelled)));
+        probe.finalizing.notified().await;
+        assert_eq!(probe.ends.load(Ordering::SeqCst), 0);
+        assert!(!owner.is_cancelled());
+        probe.release.notify_one();
+        source.stop(MessageContext::new()).await.unwrap();
+        source.stop(MessageContext::new()).await.unwrap();
+        assert_eq!(probe.ends.load(Ordering::SeqCst), 1);
+    }).await.unwrap();
+}

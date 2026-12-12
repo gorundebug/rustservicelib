@@ -30,6 +30,11 @@ struct Handler(Arc<Observations>);
 
 #[async_trait]
 impl EndpointHandler<(), u32, u32, String> for Handler {
+    fn restore_checkpoint(&self, _: &MessageContext, _: &StreamContext<u32, u32, String>)
+        -> HandlerResult<Option<std::collections::BTreeMap<i32, i64>>> { Ok(None) }
+    async fn on_error(&self, _: MessageContext, _: StreamContext<u32, u32, String>, error: HandlerError) {
+        panic!("Kafka lifecycle probe transport failure: {error}");
+    }
     fn concurrency(&self, _: &StreamContext<u32, u32, String>) -> usize { 1 }
     async fn begin_request(&self, context: MessageContext, _: StreamContext<u32, u32, String>)
         -> Result<(MessageContext, ()), HandlerError> {

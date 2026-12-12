@@ -128,7 +128,7 @@ impl ScheduleEndpointFunction<u8, String, (), String> for ObserveLifecycle {
         if let Err(error) = result {
             assert!(error.is::<std::io::Error>(), "original failure must survive");
         }
-        // Cleanup cannot reopen SDK admission, including one-way invocation.
+        // End may emit using the ordinary collector, including one-way invocation.
         stream.collect(context.clone(), "late".to_owned()).await;
         self.ended.send((*state, result.is_ok(), context.is_cancelled()))
             .expect("lifecycle observer alive");
@@ -182,7 +182,9 @@ async fn schedule_lifecycle_owns_context_result_wait_and_teardown() {
         tokio::time::timeout(Duration::from_secs(2), activation)
             .await.expect("activation ended").expect("activation joined");
         assert!(endings.try_recv().is_err(), "End is once per successful Begin");
-        assert!(emitted.try_recv().is_err(), "End cannot submit graph work");
+        if mode == "result" || mode == "oneway" || mode == "consume_error" {
+            assert!(emitted.try_recv().is_ok(), "End must retain its graph collector");
+        }
     }
 }
 

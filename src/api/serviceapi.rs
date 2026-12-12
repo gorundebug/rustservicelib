@@ -446,6 +446,8 @@ pub struct StreamApp {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectSettings {
+    #[serde(rename = "deployment", skip_serializing_if = "Option::is_none")]
+    pub deployment: Option<DeploymentSettings>,
     #[serde(rename = "name")]
     pub name: String,
     #[serde(rename = "moduleVersion", skip_serializing_if = "Option::is_none")]
@@ -456,7 +458,881 @@ pub struct ProjectSettings {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct DeploymentSettings {
+    #[serde(rename = "kubernetes", skip_serializing_if = "Option::is_none")]
+    pub kubernetes: Option<KubernetesDeploymentSettings>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentSecretKeyRef {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "key", skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(rename = "optional", skip_serializing_if = "Option::is_none")]
+    pub optional: Option<bool>,
+}
+
+pub type DeploymentStringMap = std::collections::BTreeMap<String, String>;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentResources {
+    #[serde(rename = "requests", skip_serializing_if = "Option::is_none")]
+    pub requests: Option<DeploymentStringMap>,
+    #[serde(rename = "limits", skip_serializing_if = "Option::is_none")]
+    pub limits: Option<DeploymentStringMap>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentRollingUpdate {
+    #[serde(rename = "maxSurge", skip_serializing_if = "Option::is_none")]
+    pub max_surge: Option<DeploymentIntOrPercent>,
+    #[serde(rename = "maxUnavailable", skip_serializing_if = "Option::is_none")]
+    pub max_unavailable: Option<DeploymentIntOrPercent>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentStrategy {
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    #[serde(rename = "rollingUpdate", skip_serializing_if = "Option::is_none")]
+    pub rolling_update: Option<DeploymentRollingUpdate>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentStatefulRollingUpdate {
+    #[serde(rename = "partition", skip_serializing_if = "Option::is_none")]
+    pub partition: Option<i64>,
+    #[serde(rename = "maxUnavailable", skip_serializing_if = "Option::is_none")]
+    pub max_unavailable: Option<DeploymentIntOrPercent>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentUpdateStrategy {
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    #[serde(rename = "rollingUpdate", skip_serializing_if = "Option::is_none")]
+    pub rolling_update: Option<DeploymentStatefulRollingUpdate>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentSeccompProfile {
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    #[serde(rename = "localhostProfile", skip_serializing_if = "Option::is_none")]
+    pub localhost_profile: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentSELinuxOptions {
+    #[serde(rename = "user", skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    #[serde(rename = "role", skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    #[serde(rename = "level", skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentCapabilities {
+    #[serde(rename = "add", skip_serializing_if = "Option::is_none")]
+    pub add: Option<Vec<String>>,
+    #[serde(rename = "drop", skip_serializing_if = "Option::is_none")]
+    pub drop: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentSecurityContext {
+    #[serde(rename = "runAsUser", skip_serializing_if = "Option::is_none")]
+    pub run_as_user: Option<i64>,
+    #[serde(rename = "runAsGroup", skip_serializing_if = "Option::is_none")]
+    pub run_as_group: Option<i64>,
+    #[serde(rename = "runAsNonRoot", skip_serializing_if = "Option::is_none")]
+    pub run_as_non_root: Option<bool>,
+    #[serde(rename = "privileged", skip_serializing_if = "Option::is_none")]
+    pub privileged: Option<bool>,
+    #[serde(
+        rename = "allowPrivilegeEscalation",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub allow_privilege_escalation: Option<bool>,
+    #[serde(
+        rename = "readOnlyRootFilesystem",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub read_only_root_filesystem: Option<bool>,
+    #[serde(rename = "capabilities", skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<DeploymentCapabilities>,
+    #[serde(rename = "seccompProfile", skip_serializing_if = "Option::is_none")]
+    pub seccomp_profile: Option<DeploymentSeccompProfile>,
+    #[serde(rename = "seLinuxOptions", skip_serializing_if = "Option::is_none")]
+    pub se_linux_options: Option<DeploymentSELinuxOptions>,
+    #[serde(rename = "procMount", skip_serializing_if = "Option::is_none")]
+    pub proc_mount: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentSysctl {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "value", skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentPodSecurityContext {
+    #[serde(rename = "runAsUser", skip_serializing_if = "Option::is_none")]
+    pub run_as_user: Option<i64>,
+    #[serde(rename = "runAsGroup", skip_serializing_if = "Option::is_none")]
+    pub run_as_group: Option<i64>,
+    #[serde(rename = "runAsNonRoot", skip_serializing_if = "Option::is_none")]
+    pub run_as_non_root: Option<bool>,
+    #[serde(rename = "fsGroup", skip_serializing_if = "Option::is_none")]
+    pub fs_group: Option<i64>,
+    #[serde(
+        rename = "fsGroupChangePolicy",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub fs_group_change_policy: Option<String>,
+    #[serde(rename = "supplementalGroups", skip_serializing_if = "Option::is_none")]
+    pub supplemental_groups: Option<Vec<i64>>,
+    #[serde(
+        rename = "supplementalGroupsPolicy",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub supplemental_groups_policy: Option<String>,
+    #[serde(rename = "seccompProfile", skip_serializing_if = "Option::is_none")]
+    pub seccomp_profile: Option<DeploymentSeccompProfile>,
+    #[serde(rename = "seLinuxOptions", skip_serializing_if = "Option::is_none")]
+    pub se_linux_options: Option<DeploymentSELinuxOptions>,
+    #[serde(rename = "sysctls", skip_serializing_if = "Option::is_none")]
+    pub sysctls: Option<Vec<DeploymentSysctl>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentServiceAccount {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(
+        rename = "automountServiceAccountToken",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub automount_service_account_token: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentLocalObjectRef {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "optional", skip_serializing_if = "Option::is_none")]
+    pub optional: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentConfigMapKeyRef {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "key", skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(rename = "optional", skip_serializing_if = "Option::is_none")]
+    pub optional: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentFieldSelector {
+    #[serde(rename = "apiVersion", skip_serializing_if = "Option::is_none")]
+    pub api_version: Option<String>,
+    #[serde(rename = "fieldPath", skip_serializing_if = "Option::is_none")]
+    pub field_path: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentResourceFieldSelector {
+    #[serde(rename = "containerName", skip_serializing_if = "Option::is_none")]
+    pub container_name: Option<String>,
+    #[serde(rename = "resource", skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    #[serde(rename = "divisor", skip_serializing_if = "Option::is_none")]
+    pub divisor: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentEnvValueSource {
+    #[serde(rename = "fieldRef", skip_serializing_if = "Option::is_none")]
+    pub field_ref: Option<DeploymentFieldSelector>,
+    #[serde(rename = "resourceFieldRef", skip_serializing_if = "Option::is_none")]
+    pub resource_field_ref: Option<DeploymentResourceFieldSelector>,
+    #[serde(rename = "secretKeyRef", skip_serializing_if = "Option::is_none")]
+    pub secret_key_ref: Option<DeploymentSecretKeyRef>,
+    #[serde(rename = "configMapKeyRef", skip_serializing_if = "Option::is_none")]
+    pub config_map_key_ref: Option<DeploymentConfigMapKeyRef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentEnvVar {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "value", skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(rename = "valueFrom", skip_serializing_if = "Option::is_none")]
+    pub value_from: Option<DeploymentEnvValueSource>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentEnvFrom {
+    #[serde(rename = "prefix", skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    #[serde(rename = "secretRef", skip_serializing_if = "Option::is_none")]
+    pub secret_ref: Option<DeploymentLocalObjectRef>,
+    #[serde(rename = "configMapRef", skip_serializing_if = "Option::is_none")]
+    pub config_map_ref: Option<DeploymentLocalObjectRef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentExecAction {
+    #[serde(rename = "command", skip_serializing_if = "Option::is_none")]
+    pub command: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentHTTPHeader {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "value", skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentHTTPGetAction {
+    #[serde(rename = "host", skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(rename = "path", skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "port", skip_serializing_if = "Option::is_none")]
+    pub port: Option<DeploymentPort>,
+    #[serde(rename = "scheme", skip_serializing_if = "Option::is_none")]
+    pub scheme: Option<String>,
+    #[serde(rename = "httpHeaders", skip_serializing_if = "Option::is_none")]
+    pub http_headers: Option<Vec<DeploymentHTTPHeader>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentTCPSocketAction {
+    #[serde(rename = "host", skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(rename = "port", skip_serializing_if = "Option::is_none")]
+    pub port: Option<DeploymentPort>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentGRPCAction {
+    #[serde(rename = "port", skip_serializing_if = "Option::is_none")]
+    pub port: Option<i64>,
+    #[serde(rename = "service", skip_serializing_if = "Option::is_none")]
+    pub service: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentProbeSpec {
+    #[serde(rename = "exec", skip_serializing_if = "Option::is_none")]
+    pub exec: Option<DeploymentExecAction>,
+    #[serde(rename = "httpGet", skip_serializing_if = "Option::is_none")]
+    pub http_get: Option<DeploymentHTTPGetAction>,
+    #[serde(rename = "tcpSocket", skip_serializing_if = "Option::is_none")]
+    pub tcp_socket: Option<DeploymentTCPSocketAction>,
+    #[serde(rename = "grpc", skip_serializing_if = "Option::is_none")]
+    pub grpc: Option<DeploymentGRPCAction>,
+    #[serde(
+        rename = "initialDelaySeconds",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub initial_delay_seconds: Option<i64>,
+    #[serde(rename = "periodSeconds", skip_serializing_if = "Option::is_none")]
+    pub period_seconds: Option<i64>,
+    #[serde(rename = "timeoutSeconds", skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<i64>,
+    #[serde(rename = "successThreshold", skip_serializing_if = "Option::is_none")]
+    pub success_threshold: Option<i64>,
+    #[serde(rename = "failureThreshold", skip_serializing_if = "Option::is_none")]
+    pub failure_threshold: Option<i64>,
+    #[serde(
+        rename = "terminationGracePeriodSeconds",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub termination_grace_period_seconds: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentProbe {
+    #[serde(rename = "enabled", skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(rename = "path", skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(
+        rename = "initialDelaySeconds",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub initial_delay_seconds: Option<i64>,
+    #[serde(rename = "periodSeconds", skip_serializing_if = "Option::is_none")]
+    pub period_seconds: Option<i64>,
+    #[serde(rename = "timeoutSeconds", skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<i64>,
+    #[serde(rename = "successThreshold", skip_serializing_if = "Option::is_none")]
+    pub success_threshold: Option<i64>,
+    #[serde(rename = "failureThreshold", skip_serializing_if = "Option::is_none")]
+    pub failure_threshold: Option<i64>,
+    #[serde(rename = "spec", skip_serializing_if = "Option::is_none")]
+    pub spec: Option<DeploymentProbeSpec>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentProbes {
+    #[serde(rename = "startup", skip_serializing_if = "Option::is_none")]
+    pub startup: Option<DeploymentProbe>,
+    #[serde(rename = "readiness", skip_serializing_if = "Option::is_none")]
+    pub readiness: Option<DeploymentProbe>,
+    #[serde(rename = "liveness", skip_serializing_if = "Option::is_none")]
+    pub liveness: Option<DeploymentProbe>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentVolumeMount {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "mountPath", skip_serializing_if = "Option::is_none")]
+    pub mount_path: Option<String>,
+    #[serde(rename = "subPath", skip_serializing_if = "Option::is_none")]
+    pub sub_path: Option<String>,
+    #[serde(rename = "subPathExpr", skip_serializing_if = "Option::is_none")]
+    pub sub_path_expr: Option<String>,
+    #[serde(rename = "readOnly", skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
+    #[serde(rename = "recursiveReadOnly", skip_serializing_if = "Option::is_none")]
+    pub recursive_read_only: Option<String>,
+    #[serde(rename = "mountPropagation", skip_serializing_if = "Option::is_none")]
+    pub mount_propagation: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentKeyToPath {
+    #[serde(rename = "key", skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(rename = "path", skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "mode", skip_serializing_if = "Option::is_none")]
+    pub mode: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentEmptyDirVolume {
+    #[serde(rename = "medium", skip_serializing_if = "Option::is_none")]
+    pub medium: Option<String>,
+    #[serde(rename = "sizeLimit", skip_serializing_if = "Option::is_none")]
+    pub size_limit: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentPVCVolume {
+    #[serde(rename = "claimName", skip_serializing_if = "Option::is_none")]
+    pub claim_name: Option<String>,
+    #[serde(rename = "readOnly", skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentConfigMapVolume {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "optional", skip_serializing_if = "Option::is_none")]
+    pub optional: Option<bool>,
+    #[serde(rename = "defaultMode", skip_serializing_if = "Option::is_none")]
+    pub default_mode: Option<i64>,
+    #[serde(rename = "items", skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<DeploymentKeyToPath>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentSecretVolume {
+    #[serde(rename = "secretName", skip_serializing_if = "Option::is_none")]
+    pub secret_name: Option<String>,
+    #[serde(rename = "optional", skip_serializing_if = "Option::is_none")]
+    pub optional: Option<bool>,
+    #[serde(rename = "defaultMode", skip_serializing_if = "Option::is_none")]
+    pub default_mode: Option<i64>,
+    #[serde(rename = "items", skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<DeploymentKeyToPath>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentHostPathVolume {
+    #[serde(rename = "path", skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentDownwardAPIItem {
+    #[serde(rename = "path", skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "mode", skip_serializing_if = "Option::is_none")]
+    pub mode: Option<i64>,
+    #[serde(rename = "fieldRef", skip_serializing_if = "Option::is_none")]
+    pub field_ref: Option<DeploymentFieldSelector>,
+    #[serde(rename = "resourceFieldRef", skip_serializing_if = "Option::is_none")]
+    pub resource_field_ref: Option<DeploymentResourceFieldSelector>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentDownwardAPIVolume {
+    #[serde(rename = "defaultMode", skip_serializing_if = "Option::is_none")]
+    pub default_mode: Option<i64>,
+    #[serde(rename = "items", skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<DeploymentDownwardAPIItem>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentKeyProjection {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "optional", skip_serializing_if = "Option::is_none")]
+    pub optional: Option<bool>,
+    #[serde(rename = "items", skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<DeploymentKeyToPath>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentTokenProjection {
+    #[serde(rename = "audience", skip_serializing_if = "Option::is_none")]
+    pub audience: Option<String>,
+    #[serde(rename = "expirationSeconds", skip_serializing_if = "Option::is_none")]
+    pub expiration_seconds: Option<i64>,
+    #[serde(rename = "path", skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentDownwardAPIProjection {
+    #[serde(rename = "items", skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<DeploymentDownwardAPIItem>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentVolumeProjection {
+    #[serde(rename = "secret", skip_serializing_if = "Option::is_none")]
+    pub secret: Option<DeploymentKeyProjection>,
+    #[serde(rename = "configMap", skip_serializing_if = "Option::is_none")]
+    pub config_map: Option<DeploymentKeyProjection>,
+    #[serde(rename = "downwardAPI", skip_serializing_if = "Option::is_none")]
+    pub downward_api: Option<DeploymentDownwardAPIProjection>,
+    #[serde(
+        rename = "serviceAccountToken",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub service_account_token: Option<DeploymentTokenProjection>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentProjectedVolume {
+    #[serde(rename = "defaultMode", skip_serializing_if = "Option::is_none")]
+    pub default_mode: Option<i64>,
+    #[serde(rename = "sources", skip_serializing_if = "Option::is_none")]
+    pub sources: Option<Vec<DeploymentVolumeProjection>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentObjectReference {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentCSIVolume {
+    #[serde(rename = "driver", skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
+    #[serde(rename = "readOnly", skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
+    #[serde(rename = "fsType", skip_serializing_if = "Option::is_none")]
+    pub fs_type: Option<String>,
+    #[serde(rename = "volumeAttributes", skip_serializing_if = "Option::is_none")]
+    pub volume_attributes: Option<DeploymentStringMap>,
+    #[serde(
+        rename = "nodePublishSecretRef",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub node_publish_secret_ref: Option<DeploymentObjectReference>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentVolume {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "emptyDir", skip_serializing_if = "Option::is_none")]
+    pub empty_dir: Option<DeploymentEmptyDirVolume>,
+    #[serde(
+        rename = "persistentVolumeClaim",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub persistent_volume_claim: Option<DeploymentPVCVolume>,
+    #[serde(rename = "secret", skip_serializing_if = "Option::is_none")]
+    pub secret: Option<DeploymentSecretVolume>,
+    #[serde(rename = "configMap", skip_serializing_if = "Option::is_none")]
+    pub config_map: Option<DeploymentConfigMapVolume>,
+    #[serde(rename = "hostPath", skip_serializing_if = "Option::is_none")]
+    pub host_path: Option<DeploymentHostPathVolume>,
+    #[serde(rename = "downwardAPI", skip_serializing_if = "Option::is_none")]
+    pub downward_api: Option<DeploymentDownwardAPIVolume>,
+    #[serde(rename = "projected", skip_serializing_if = "Option::is_none")]
+    pub projected: Option<DeploymentProjectedVolume>,
+    #[serde(rename = "csi", skip_serializing_if = "Option::is_none")]
+    pub csi: Option<DeploymentCSIVolume>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentContainerPort {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "containerPort", skip_serializing_if = "Option::is_none")]
+    pub container_port: Option<i64>,
+    #[serde(rename = "hostPort", skip_serializing_if = "Option::is_none")]
+    pub host_port: Option<i64>,
+    #[serde(rename = "hostIP", skip_serializing_if = "Option::is_none")]
+    pub host_ip: Option<String>,
+    #[serde(rename = "protocol", skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentSleepAction {
+    #[serde(rename = "seconds", skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentLifecycleHandler {
+    #[serde(rename = "exec", skip_serializing_if = "Option::is_none")]
+    pub exec: Option<DeploymentExecAction>,
+    #[serde(rename = "httpGet", skip_serializing_if = "Option::is_none")]
+    pub http_get: Option<DeploymentHTTPGetAction>,
+    #[serde(rename = "tcpSocket", skip_serializing_if = "Option::is_none")]
+    pub tcp_socket: Option<DeploymentTCPSocketAction>,
+    #[serde(rename = "sleep", skip_serializing_if = "Option::is_none")]
+    pub sleep: Option<DeploymentSleepAction>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentLifecycle {
+    #[serde(rename = "postStart", skip_serializing_if = "Option::is_none")]
+    pub post_start: Option<DeploymentLifecycleHandler>,
+    #[serde(rename = "preStop", skip_serializing_if = "Option::is_none")]
+    pub pre_stop: Option<DeploymentLifecycleHandler>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentContainer {
+    #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "image", skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    #[serde(rename = "imagePullPolicy", skip_serializing_if = "Option::is_none")]
+    pub image_pull_policy: Option<String>,
+    #[serde(rename = "command", skip_serializing_if = "Option::is_none")]
+    pub command: Option<Vec<String>>,
+    #[serde(rename = "args", skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
+    #[serde(rename = "workingDir", skip_serializing_if = "Option::is_none")]
+    pub working_dir: Option<String>,
+    #[serde(rename = "env", skip_serializing_if = "Option::is_none")]
+    pub env: Option<Vec<DeploymentEnvVar>>,
+    #[serde(rename = "envFrom", skip_serializing_if = "Option::is_none")]
+    pub env_from: Option<Vec<DeploymentEnvFrom>>,
+    #[serde(rename = "ports", skip_serializing_if = "Option::is_none")]
+    pub ports: Option<Vec<DeploymentContainerPort>>,
+    #[serde(rename = "resources", skip_serializing_if = "Option::is_none")]
+    pub resources: Option<DeploymentResources>,
+    #[serde(rename = "volumeMounts", skip_serializing_if = "Option::is_none")]
+    pub volume_mounts: Option<Vec<DeploymentVolumeMount>>,
+    #[serde(rename = "securityContext", skip_serializing_if = "Option::is_none")]
+    pub security_context: Option<DeploymentSecurityContext>,
+    #[serde(rename = "startupProbe", skip_serializing_if = "Option::is_none")]
+    pub startup_probe: Option<DeploymentProbeSpec>,
+    #[serde(rename = "readinessProbe", skip_serializing_if = "Option::is_none")]
+    pub readiness_probe: Option<DeploymentProbeSpec>,
+    #[serde(rename = "livenessProbe", skip_serializing_if = "Option::is_none")]
+    pub liveness_probe: Option<DeploymentProbeSpec>,
+    #[serde(rename = "lifecycle", skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<DeploymentLifecycle>,
+    #[serde(
+        rename = "terminationMessagePath",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub termination_message_path: Option<String>,
+    #[serde(
+        rename = "terminationMessagePolicy",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub termination_message_policy: Option<String>,
+    #[serde(rename = "restartPolicy", skip_serializing_if = "Option::is_none")]
+    pub restart_policy: Option<String>,
+    #[serde(rename = "stdin", skip_serializing_if = "Option::is_none")]
+    pub stdin: Option<bool>,
+    #[serde(rename = "stdinOnce", skip_serializing_if = "Option::is_none")]
+    pub stdin_once: Option<bool>,
+    #[serde(rename = "tty", skip_serializing_if = "Option::is_none")]
+    pub tty: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentToleration {
+    #[serde(rename = "key", skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(rename = "operator", skip_serializing_if = "Option::is_none")]
+    pub operator: Option<String>,
+    #[serde(rename = "value", skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(rename = "effect", skip_serializing_if = "Option::is_none")]
+    pub effect: Option<String>,
+    #[serde(rename = "tolerationSeconds", skip_serializing_if = "Option::is_none")]
+    pub toleration_seconds: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentLabelRequirement {
+    #[serde(rename = "key", skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(rename = "operator", skip_serializing_if = "Option::is_none")]
+    pub operator: Option<String>,
+    #[serde(rename = "values", skip_serializing_if = "Option::is_none")]
+    pub values: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentLabelSelector {
+    #[serde(rename = "matchLabels", skip_serializing_if = "Option::is_none")]
+    pub match_labels: Option<DeploymentStringMap>,
+    #[serde(rename = "matchExpressions", skip_serializing_if = "Option::is_none")]
+    pub match_expressions: Option<Vec<DeploymentLabelRequirement>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentNodeRequirement {
+    #[serde(rename = "key", skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(rename = "operator", skip_serializing_if = "Option::is_none")]
+    pub operator: Option<String>,
+    #[serde(rename = "values", skip_serializing_if = "Option::is_none")]
+    pub values: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentNodeSelectorTerm {
+    #[serde(rename = "matchExpressions", skip_serializing_if = "Option::is_none")]
+    pub match_expressions: Option<Vec<DeploymentNodeRequirement>>,
+    #[serde(rename = "matchFields", skip_serializing_if = "Option::is_none")]
+    pub match_fields: Option<Vec<DeploymentNodeRequirement>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentNodeSelector {
+    #[serde(rename = "nodeSelectorTerms", skip_serializing_if = "Option::is_none")]
+    pub node_selector_terms: Option<Vec<DeploymentNodeSelectorTerm>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentPreferredNodeTerm {
+    #[serde(rename = "weight", skip_serializing_if = "Option::is_none")]
+    pub weight: Option<i64>,
+    #[serde(rename = "preference", skip_serializing_if = "Option::is_none")]
+    pub preference: Option<DeploymentNodeSelectorTerm>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentNodeAffinity {
+    #[serde(
+        rename = "requiredDuringSchedulingIgnoredDuringExecution",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub required_during_scheduling_ignored_during_execution: Option<DeploymentNodeSelector>,
+    #[serde(
+        rename = "preferredDuringSchedulingIgnoredDuringExecution",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub preferred_during_scheduling_ignored_during_execution: Option<Vec<DeploymentPreferredNodeTerm>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentPodAffinityTerm {
+    #[serde(rename = "labelSelector", skip_serializing_if = "Option::is_none")]
+    pub label_selector: Option<DeploymentLabelSelector>,
+    #[serde(rename = "namespaceSelector", skip_serializing_if = "Option::is_none")]
+    pub namespace_selector: Option<DeploymentLabelSelector>,
+    #[serde(rename = "namespaces", skip_serializing_if = "Option::is_none")]
+    pub namespaces: Option<Vec<String>>,
+    #[serde(rename = "topologyKey", skip_serializing_if = "Option::is_none")]
+    pub topology_key: Option<String>,
+    #[serde(rename = "matchLabelKeys", skip_serializing_if = "Option::is_none")]
+    pub match_label_keys: Option<Vec<String>>,
+    #[serde(rename = "mismatchLabelKeys", skip_serializing_if = "Option::is_none")]
+    pub mismatch_label_keys: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentWeightedPodAffinityTerm {
+    #[serde(rename = "weight", skip_serializing_if = "Option::is_none")]
+    pub weight: Option<i64>,
+    #[serde(rename = "podAffinityTerm", skip_serializing_if = "Option::is_none")]
+    pub pod_affinity_term: Option<DeploymentPodAffinityTerm>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentPodAffinity {
+    #[serde(
+        rename = "requiredDuringSchedulingIgnoredDuringExecution",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub required_during_scheduling_ignored_during_execution: Option<Vec<DeploymentPodAffinityTerm>>,
+    #[serde(
+        rename = "preferredDuringSchedulingIgnoredDuringExecution",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub preferred_during_scheduling_ignored_during_execution: Option<Vec<DeploymentWeightedPodAffinityTerm>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentAffinity {
+    #[serde(rename = "nodeAffinity", skip_serializing_if = "Option::is_none")]
+    pub node_affinity: Option<DeploymentNodeAffinity>,
+    #[serde(rename = "podAffinity", skip_serializing_if = "Option::is_none")]
+    pub pod_affinity: Option<DeploymentPodAffinity>,
+    #[serde(rename = "podAntiAffinity", skip_serializing_if = "Option::is_none")]
+    pub pod_anti_affinity: Option<DeploymentPodAffinity>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KubernetesDeploymentSettings {
+    #[serde(rename = "replicaCount", skip_serializing_if = "Option::is_none")]
+    pub replica_count: Option<i64>,
+    #[serde(
+        rename = "terminationGracePeriodSeconds",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub termination_grace_period_seconds: Option<i64>,
+    #[serde(rename = "deploymentStrategy", skip_serializing_if = "Option::is_none")]
+    pub deployment_strategy: Option<DeploymentStrategy>,
+    #[serde(rename = "updateStrategy", skip_serializing_if = "Option::is_none")]
+    pub update_strategy: Option<DeploymentUpdateStrategy>,
+    #[serde(rename = "command", skip_serializing_if = "Option::is_none")]
+    pub command: Option<Vec<String>>,
+    #[serde(rename = "initContainers", skip_serializing_if = "Option::is_none")]
+    pub init_containers: Option<Vec<DeploymentContainer>>,
+    #[serde(rename = "extraContainers", skip_serializing_if = "Option::is_none")]
+    pub extra_containers: Option<Vec<DeploymentContainer>>,
+    #[serde(rename = "extraEnv", skip_serializing_if = "Option::is_none")]
+    pub extra_env: Option<Vec<DeploymentEnvVar>>,
+    #[serde(rename = "secretEnv", skip_serializing_if = "Option::is_none")]
+    pub secret_env: Option<std::collections::BTreeMap<String, DeploymentSecretKeyRef>>,
+    #[serde(rename = "secretEnvFrom", skip_serializing_if = "Option::is_none")]
+    pub secret_env_from: Option<Vec<String>>,
+    #[serde(rename = "extraEnvFrom", skip_serializing_if = "Option::is_none")]
+    pub extra_env_from: Option<Vec<DeploymentEnvFrom>>,
+    #[serde(rename = "extraVolumes", skip_serializing_if = "Option::is_none")]
+    pub extra_volumes: Option<Vec<DeploymentVolume>>,
+    #[serde(rename = "extraVolumeMounts", skip_serializing_if = "Option::is_none")]
+    pub extra_volume_mounts: Option<Vec<DeploymentVolumeMount>>,
+    #[serde(rename = "resources", skip_serializing_if = "Option::is_none")]
+    pub resources: Option<DeploymentResources>,
+    #[serde(rename = "annotations", skip_serializing_if = "Option::is_none")]
+    pub annotations: Option<DeploymentStringMap>,
+    #[serde(rename = "podAnnotations", skip_serializing_if = "Option::is_none")]
+    pub pod_annotations: Option<DeploymentStringMap>,
+    #[serde(rename = "podLabels", skip_serializing_if = "Option::is_none")]
+    pub pod_labels: Option<DeploymentStringMap>,
+    #[serde(rename = "podSecurityContext", skip_serializing_if = "Option::is_none")]
+    pub pod_security_context: Option<DeploymentPodSecurityContext>,
+    #[serde(rename = "securityContext", skip_serializing_if = "Option::is_none")]
+    pub security_context: Option<DeploymentSecurityContext>,
+    #[serde(rename = "serviceAccount", skip_serializing_if = "Option::is_none")]
+    pub service_account: Option<DeploymentServiceAccount>,
+    #[serde(rename = "nodeSelector", skip_serializing_if = "Option::is_none")]
+    pub node_selector: Option<DeploymentStringMap>,
+    #[serde(rename = "tolerations", skip_serializing_if = "Option::is_none")]
+    pub tolerations: Option<Vec<DeploymentToleration>>,
+    #[serde(rename = "affinity", skip_serializing_if = "Option::is_none")]
+    pub affinity: Option<DeploymentAffinity>,
+    #[serde(rename = "probes", skip_serializing_if = "Option::is_none")]
+    pub probes: Option<DeploymentProbes>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Service {
+    #[serde(rename = "deployment", skip_serializing_if = "Option::is_none")]
+    pub deployment: Option<DeploymentSettings>,
     #[serde(rename = "id")]
     pub id: i64,
     #[serde(rename = "name")]
@@ -902,4 +1778,18 @@ pub struct Type {
     pub public_type: Option<bool>,
     #[serde(rename = "module", skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeploymentIntOrPercent {
+    Integer(i64),
+    String(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeploymentPort {
+    Integer(i64),
+    String(String),
 }

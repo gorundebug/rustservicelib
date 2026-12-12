@@ -35,7 +35,7 @@ where
         &self,
         context: MessageContext,
         stream: &dyn RuntimeStream,
-    ) -> (MessageContext, HandlerState);
+    ) -> Result<(MessageContext, HandlerState), HandlerError>;
 
     async fn consume_message(
         &self,
@@ -186,10 +186,21 @@ where
             .handler
             .get_stream_id(&context, &value));
         let context = context.with_stream_id(stream_id);
-        let (handler_context, mut handler_state) = crate::runtime::common::instrument_if_present!(
-            self.handler.begin_request(context, stream.as_ref()),
+        let (handler_context, mut handler_state) = match crate::runtime::common::instrument_if_present!(
+            self.handler.begin_request(context.clone(), stream.as_ref()),
             span.clone(),
-        );
+        ) {
+            Ok(begun) => begun,
+            Err(error) => {
+                crate::runtime::telemetry::record_error_if_present!(span.as_ref(), &error);
+                tracing::error!(%error, "sink BeginRequest failed");
+                let callback = self.sink_callback.read().expect("sink callback lock poisoned").clone();
+                if let Some(callback) = callback {
+                    callback.done(context, value, &Err(error)).await;
+                }
+                return;
+            }
+        };
         crate::runtime::common::event_if_present!(
             span.as_ref(),
             || tracing::event!(name: "begin_request", tracing::Level::INFO, {})

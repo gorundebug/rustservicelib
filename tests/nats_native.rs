@@ -46,19 +46,20 @@ async fn done_does_not_ack_and_native_ack_survives_restart(){
 #[tokio::test]
 #[ignore="requires isolated real NATS broker"]
 async fn core_inherits_metadata_and_stop_is_bounded(){
- let c=connector(false);let unique=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();let e=endpoint(&c,&format!("rust.core.{unique}"));let env=RuntimeEnvironment::default();let metrics=env.metrics().clone();let(s,mut rx,_)=source_with_environment(&c,&e,true,env);
+ let c=connector(false);let unique=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();let e=endpoint(&c,&format!("rust.core.{unique}"));let env=RuntimeEnvironment::default();let metrics=env.metrics().clone();let(s,mut rx,mut ends)=source_with_environment(&c,&e,true,env);
  let context=MessageContext::new().with_metadata([("owner".into(),"preserved".into())].into());s.start(context).await.unwrap();
  let client=async_nats::connect(url()).await.unwrap();client.publish(e.subject,"hello".into()).await.unwrap();client.flush().await.unwrap();let(m,ctx)=next(&mut rx).await;assert!(m.jetstream.is_none());assert_eq!(ctx.metadata().get("owner").unwrap(),"preserved");
  assert_source_sample(&metrics,"nats","received",1);
  assert!(!metrics.render_prometheus().contains("observation=\"redelivered\""));
- assert!(s.stop(MessageContext::with_timeout(Duration::from_millis(100))).await.is_err());assert!(ctx.is_cancelled());
+ assert!(next(&mut ends).await, "no result stream must not require Done");
+ s.stop(MessageContext::with_timeout(Duration::from_secs(2))).await.unwrap();assert!(ctx.is_cancelled());
 }
 struct SinkHandler{results:mpsc::Sender<Result<bool,String>>,async_send:bool}
 #[async_trait]
 impl sink::EndpointHandler<(),String,bool,String> for SinkHandler{
  fn get_stream_id(&self,c:&MessageContext,_:&String)->String{c.stream_id().unwrap_or("sink-request").into()}
  async fn on_error(&self,_:MessageContext,_:sink::StreamContext<String,bool,String>,e:sink::HandlerError){let _=self.results.send(Err(e.to_string())).await;}
- async fn begin_request(&self,c:MessageContext,_:sink::StreamContext<String,bool,String>)->(MessageContext,()){(c,())}
+ async fn begin_request(&self,c:MessageContext,_:sink::StreamContext<String,bool,String>)->Result<(MessageContext,()),Box<dyn std::error::Error + Send + Sync>>{Ok((c,()))}
  async fn consume_message(&self,_:MessageContext,_:sink::StreamContext<String,bool,String>,_:&mut (),value:Payload<String>,message:&mut sink::SinkMessage<bool,String>)->sink::HandlerResult{
   message.payload=value.as_bytes().to_vec();if self.async_send{let tx=self.results.clone();message.send(move|r|{let ok=r.is_ok();let _=tx.try_send(r.map(|d|d.pub_ack.is_some()).map_err(|e|e.to_string()));ok}).await?;}else{let d=message.send_sync().await?;self.results.send(Ok(d.flushed)).await.unwrap();}Ok(())
  }
@@ -145,7 +146,7 @@ struct RawSinkHandler;
 impl sink::EndpointHandler<(), Vec<u8>, bool, String> for RawSinkHandler {
  fn get_stream_id(&self, c: &MessageContext, _: &Vec<u8>) -> String { c.stream_id().unwrap().into() }
  async fn on_error(&self, _: MessageContext, _: sink::StreamContext<Vec<u8>, bool, String>, e: sink::HandlerError) { panic!("raw publication failed: {e}"); }
- async fn begin_request(&self, c: MessageContext, _: sink::StreamContext<Vec<u8>, bool, String>) -> (MessageContext, ()) { (c, ()) }
+ async fn begin_request(&self, c: MessageContext, _: sink::StreamContext<Vec<u8>, bool, String>) -> Result<(MessageContext, ()), Box<dyn std::error::Error + Send + Sync>> { Ok((c, ())) }
  async fn consume_message(&self, _: MessageContext, _: sink::StreamContext<Vec<u8>, bool, String>, _: &mut (), value: Payload<Vec<u8>>, message: &mut sink::SinkMessage<bool, String>) -> sink::HandlerResult {
   message.payload = (*value).clone();
   message.headers.append("X-Repeated", "first");

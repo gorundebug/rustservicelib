@@ -358,3 +358,41 @@ async fn concurrent_requests_keep_state_and_finalize_once() {
         assert_eq!(actual, (0..8).collect::<Vec<_>>());
     }).await.unwrap();
 }
+
+#[tokio::test]
+async fn rejected_begin_never_executes_or_finalizes_and_releases_request() {
+    struct Reject(bool);
+    #[async_trait]
+    impl EndpointHandler<(), (), ()> for Reject {
+        async fn begin_request(&self, context: MessageContext, _: &StreamContext<'_, (), ()>)
+            -> Result<BeginRequest<()>, HandlerError> {
+            let error: HandlerError = std::io::Error::other("rejected").into();
+            if self.0 { Err(error) }
+            else { Ok(BeginRequest { context, state: (), error: Some(error) }) }
+        }
+        async fn end_request(&self, _: MessageContext, _: &StreamContext<'_, (), ()>,
+            _: &HandlerResult, _: Option<()>) { panic!("End after rejected Begin"); }
+    }
+    struct NeverExecute;
+    #[async_trait]
+    impl Operation<(), (), (), (), Reject> for NeverExecute {
+        async fn execute(&self, _: MessageContext, _: &StreamContext<'_, (), ()>,
+            _: &mut (), _: Payload<()>, _: &Reject) -> HandlerResult {
+            panic!("Execute after rejected Begin");
+        }
+    }
+    for returned_error in [false, true] {
+        let stream = QueryStream::<(), (), ()>::new(&QueryStreamConfig {
+            stream: StreamConfig::new(1, "query"), endpoint_id: 1,
+        }, RuntimeEnvironment::with_metrics(
+            servicelib::runtime::config::CallSemantics::FunctionCall,
+            servicelib::runtime::environment::metrics::Metrics::noop())).unwrap();
+        let endpoint = dataquery::make_endpoint_consumer(&stream,
+            Reject(returned_error), NeverExecute).unwrap();
+        let context = MessageContext::new();
+        endpoint.consume(context.clone(), Payload::new(())).await;
+        tokio::time::timeout(std::time::Duration::from_secs(1),
+            endpoint.requests().stop(context.clone())).await.unwrap().unwrap();
+        assert!(!context.is_cancelled());
+    }
+}

@@ -807,10 +807,19 @@ where
         let producer = Arc::clone(&self.producer);
         let consumer = self.endpoint_consumer.clone();
         let cancellation = self.cancellation.clone();
+        let context = context.child();
         *self.producer_task.lock().await = Some(tokio::spawn(async move {
+            let running = producer.start(context.clone(), consumer);
+            tokio::pin!(running);
             tokio::select! {
-                _ = producer.start(context, consumer) => {}
-                _ = cancellation.cancelled() => {}
+                _ = &mut running => {}
+                _ = cancellation.cancelled() => {
+                    // Dropping producer.start can also drop an admitted handler
+                    // and its downstream Sink before EndRequest. Cancel the
+                    // invocation context and let the existing call unwind.
+                    context.cancel();
+                    let _ = running.await;
+                }
             }
         }));
         Ok(())
@@ -822,9 +831,16 @@ where
         }
         self.endpoint_consumer.stop();
         self.cancellation.cancel();
-        self.producer.stop(context).await;
-        if let Some(task) = self.producer_task.lock().await.take() {
-            let _ = task.await;
+        self.producer.stop(context.clone()).await;
+        let mut task = tokio::select! {
+            guard = self.producer_task.lock() => guard,
+            _ = context.cancelled() => return Err(crate::runtime::environment::RuntimeError::ContextCancelled),
+        };
+        if let Some(running) = task.as_mut() {
+            tokio::select! {
+                _ = running => { task.take(); }
+                _ = context.cancelled() => return Err(crate::runtime::environment::RuntimeError::ContextCancelled),
+            }
         }
         Ok(())
     }

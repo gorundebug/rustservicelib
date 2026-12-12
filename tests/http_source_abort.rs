@@ -297,6 +297,7 @@ async fn disconnected_http_client_rejects_late_results_and_releases_its_id() {
 
 async fn cancelled_request_in_end_request() -> (Arc<AxumDataSource>, Arc<Probe>) {
     let (source, router, _results, probe) = fixture();
+    source.start(MessageContext::new()).await.unwrap();
     probe.block_end.store(true, Ordering::SeqCst);
     let request = Request::builder()
         .method("POST")
@@ -353,10 +354,11 @@ async fn datasource_stop_deadline_does_not_drop_disconnected_request_handlers() 
     )
     .await;
     let ended_before_release = probe.ended.try_acquire().is_ok();
+    assert!(stopped.expect("datasource ignored its shutdown deadline").is_err());
+    assert!(source.start(MessageContext::new()).await.is_err(), "cannot restart before drain");
     probe.release_end.add_permits(1);
-    stopped
-        .expect("datasource ignored its shutdown deadline")
-        .unwrap();
+    source.stop(MessageContext::with_timeout(Duration::from_secs(5))).await.unwrap();
+    source.stop(MessageContext::with_timeout(Duration::from_secs(1))).await.unwrap();
     assert!(
         !ended_before_release,
         "blocked handler unexpectedly completed"

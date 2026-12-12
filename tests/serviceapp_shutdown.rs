@@ -12,7 +12,7 @@ use servicelib::{
     MessageContext,
     runtime::{
         config::{CallSemantics, RuntimeConfig, ServiceConfig},
-        environment::{Lifecycle, RuntimeEnvironment, RuntimeResult},
+        environment::{Lifecycle, RuntimeEnvironment, RuntimeError, RuntimeResult},
         serviceapp::ServiceApp,
     },
 };
@@ -71,7 +71,7 @@ async fn shutdown_timeout_is_one_upper_bound_for_the_complete_service() {
     app.start(MessageContext::new()).await.unwrap();
 
     let started = Instant::now();
-    app.stop(MessageContext::new()).await.unwrap();
+    assert!(matches!(app.stop(MessageContext::new()).await, Err(RuntimeError::ContextCancelled)));
 
     assert!(
         started.elapsed() < Duration::from_millis(70),

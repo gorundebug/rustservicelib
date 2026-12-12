@@ -33,14 +33,41 @@ impl Lifecycle for NatsDataSink{
         let connection=Connection::connect(&self.config,&context,tx).await?;
         if self.config.jetstream(){for (e,_) in &endpoints{if e.enabled{bounded(&context,self.config.operation_timeout(),async{connection.stream(e).await.map(|_|())}).await?;}}}
         let owner=context.child();let error_context=owner.clone();
-        *self.errors.lock().await=Some(tokio::spawn(async move {loop{tokio::select!{biased;_=error_context.cancelled()=>break,e=rx.recv()=>{let Some(e)=e else{break};let text=e.to_string();for (_,callback) in &endpoints{tokio::select!{_=error_context.cancelled()=>break,_=callback(error_context.clone(),text.clone().into())=>{}}}}}}}));
+        *self.errors.lock().await=Some(tokio::spawn(async move {loop{tokio::select!{biased;_=error_context.cancelled()=>break,e=rx.recv()=>{let Some(e)=e else{break};let text=e.to_string();for (_,callback) in &endpoints{callback(error_context.clone(),text.clone().into()).await;}}}}}));
         *self.session.lock().unwrap()=Some(Arc::new(Session{connection,context:owner,tasks:TaskTracker::new(),count:Arc::new(Semaphore::new(CAPACITY)),bytes:Arc::new(Semaphore::new(MAX_PENDING_BYTES))}));Ok(())
     }
     async fn stop(&self,context:MessageContext)->RuntimeResult<()>{
-        let _guard=self.lifecycle.lock().await;let session=self.session.lock().unwrap().take();let Some(session)=session else{return Ok(())};
-        session.count.close();session.bytes.close();session.tasks.close();let limit=context.with_timeout_limit(std::time::Duration::from_secs(30));
-        let result=tokio::select!{_=limit.cancelled()=>Err(RuntimeError::ContextCancelled),_=session.tasks.wait()=>session.connection.drain(&limit,self.config.operation_timeout()).await};
-        session.context.cancel();if let Some(task)=self.errors.lock().await.take(){task.abort();let _=task.await;}result
+        let limit=context.with_timeout_limit(std::time::Duration::from_secs(30));
+        let _guard=tokio::select! {
+            guard=self.lifecycle.lock()=>guard,
+            _=limit.cancelled()=>return Err(RuntimeError::ContextCancelled),
+        };
+        let session={
+            let slot=self.session.lock().unwrap();
+            let Some(session)=slot.as_ref() else{return Ok(())};
+            session.count.close();session.bytes.close();session.tasks.close();
+            session.clone()
+        };
+        tokio::select! {
+            _=session.tasks.wait()=>{},
+            _=limit.cancelled()=>{
+                session.context.cancel();
+                return Err(RuntimeError::ContextCancelled);
+            },
+        }
+        session.connection.drain(&limit,self.config.operation_timeout()).await?;
+        session.context.cancel();
+        let mut errors=self.errors.lock().await;
+        if let Some(task)=errors.as_mut() {
+            let joined=tokio::select! {
+                joined=task=>joined,
+                _=limit.cancelled()=>return Err(RuntimeError::ContextCancelled),
+            };
+            errors.take();
+            joined.map_err(transport)?;
+        }
+        self.session.lock().unwrap().take();
+        Ok(())
     }
 }
 struct Publication{completion:BoxFuture<HandlerResult<Delivery>>,_count:tokio::sync::OwnedSemaphorePermit,_bytes:tokio::sync::OwnedSemaphorePermit}
@@ -65,8 +92,25 @@ impl<R:Send+Sync+'static,E:Send+Sync+'static> SinkMessage<R,E>{
     /// Admission uses native async publish; the acknowledgement/callback is
     /// tracked independently and included in Stop's bounded drain.
     pub async fn send<F>(&self,on_delivery:F)->HandlerResult where F:FnOnce(HandlerResult<Delivery>)->R+Send+'static{
-        let mut publication=match self.publication(false).await {Ok(p)=>p,Err(e)=>{self.publication_metrics.error();return Err(e);}};let metrics=self.publication_metrics.clone();let collect=self.collect.clone();let context=self.context.clone();let owner=self.session.context.clone();let on_error=self.on_error.clone();
-        self.session.tasks.spawn(async move{let outcome=publication.completion.as_mut().await;metrics.observe(&outcome);if let Err(e)=&outcome{tokio::select!{_=owner.cancelled()=>{},_=on_error(context.clone(),e.to_string().into())=>{}}}let value=on_delivery(outcome);tokio::select!{_=owner.cancelled()=>{},_=collect(context,value)=>{}}});Ok(())
+        let mut publication=match self.publication(false).await {Ok(p)=>p,Err(e)=>{self.publication_metrics.error();return Err(e);}};let metrics=self.publication_metrics.clone();let collect=self.collect.clone();let context=self.context.clone();let on_error=self.on_error.clone();
+        let owner=self.session.context.clone();
+        self.session.tasks.spawn(async move {
+            let completion=async {
+                let outcome=publication.completion.as_mut().await;
+                metrics.observe(&outcome);
+                if let Err(error)=&outcome {
+                    on_error(context.clone(),error.to_string().into()).await;
+                }
+                let value=on_delivery(outcome);
+                collect(context.clone(),value).await;
+            };
+            tokio::pin!(completion);
+            tokio::select! {
+                _=&mut completion=>{},
+                _=owner.cancelled()=>{context.cancel();completion.await;},
+            }
+        });
+        Ok(())
     }
     /// Core waits for a server flush; JetStream waits for the native PubAck.
     pub async fn send_sync(&self)->HandlerResult<Delivery>{let outcome=async{let mut publication=self.publication(true).await?;publication.completion.as_mut().await}.await;self.publication_metrics.observe(&outcome);outcome}
@@ -77,7 +121,7 @@ impl<R:Send+Sync+'static,E:Send+Sync+'static> SinkMessage<R,E>{
 pub trait EndpointHandler<H,T,R,E>:Send+Sync where H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static{
     fn get_stream_id(&self,context:&MessageContext,value:&T)->String;
     async fn on_error(&self,context:MessageContext,stream:StreamContext<T,R,E>,error:HandlerError);
-    async fn begin_request(&self,context:MessageContext,stream:StreamContext<T,R,E>)->(MessageContext,H);
+    async fn begin_request(&self,context:MessageContext,stream:StreamContext<T,R,E>)->Result<(MessageContext,H),HandlerError>;
     async fn consume_message(&self,context:MessageContext,stream:StreamContext<T,R,E>,state:&mut H,value:Payload<T>,message:&mut SinkMessage<R,E>)->HandlerResult;
     async fn end_request(&self,context:MessageContext,stream:StreamContext<T,R,E>,result:&HandlerResult,state:H);
 }
@@ -97,17 +141,38 @@ impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,
     async fn consume(&self,context:MessageContext,value:Payload<T>){
         if !self.config.enabled{return;}let Some(stream)=self.stream.upgrade() else{return};let sc=SinkStreamContext::new(self.stream.clone());
         // Token and session are acquired under the same lock used by Stop.
-        let admitted=self.sink.session.lock().unwrap().as_ref().map(|s|(s.clone(),s.tasks.token()));
+        let admitted=self.sink.session.lock().unwrap().as_ref().filter(|s|!s.tasks.is_closed()).map(|s|(s.clone(),s.tasks.token()));
         let Some((session,_token))=admitted else{self.handler.on_error(context,sc,"NATS sink is not running".into()).await;return;};
         let tracing_enabled=self.sink.environment.tracing_enabled();
         let mut context=context;
         let _span=if tracing_enabled&&context.sampling_enabled(){let span=tracing::info_span!("nats.output",endpoint=self.config.name,subject=self.config.subject);let _=span.set_parent(context.open_telemetry_context().clone());context=context.with_span_context(&span);Some(span)}else{None};
-        let id=self.handler.get_stream_id(&context,&value);let context=context.with_stream_id(id);
+        let id=self.handler.get_stream_id(&context,&value);let context=context.child().with_stream_id(id);
         let request_metrics=self.request_metrics.start();
-        let (context,mut state)=tokio::select!{biased;_=session.context.cancelled()=>return,_=context.cancelled()=>return,r=self.handler.begin_request(context.clone(),sc.clone())=>r};
+        if session.context.is_cancelled() || context.is_cancelled() {request_metrics.finish(false);return;}
+        let begin=self.handler.begin_request(context.clone(),sc.clone());
+        tokio::pin!(begin);
+        let begun=tokio::select! {
+            result=&mut begin=>result,
+            _=session.context.cancelled()=>{context.cancel();begin.await},
+        };
+        let (context,mut state)=match begun { Ok(begun)=>begun, Err(error)=>{ tracing::error!(%error,"NATS sink BeginRequest failed");request_metrics.finish(false);return; } };
         let collect_sc=sc.clone();let handler=self.handler.clone();let error_sc=sc.clone();
         let mut message=SinkMessage{subject:self.config.subject.clone(),payload:vec![],headers:native::HeaderMap::new(),endpoint:self.config.clone(),session:session.clone(),config:self.sink.config.clone(),context:context.clone(),tracing_enabled,publication_metrics:self.publication_metrics.clone(),collect:Arc::new(move|ctx,r|{let sc=collect_sc.clone();Box::pin(async move{sc.collect(ctx,r).await})}),on_error:Arc::new(move|ctx,e|{let handler=handler.clone();let sc=error_sc.clone();Box::pin(async move{handler.on_error(ctx,sc,e).await})}),_error:PhantomData};
-        let result=tokio::select!{biased;_=session.context.cancelled()=>Err(Box::new(RuntimeError::ContextCancelled) as HandlerError),_=context.cancelled()=>Err(Box::new(RuntimeError::ContextCancelled) as HandlerError),r=self.handler.consume_message(context.clone(),sc.clone(),&mut state,value,&mut message)=>r};
-        tokio::select!{_=session.context.cancelled()=>{},_=self.handler.end_request(context,sc,&result,state)=>{}};request_metrics.finish(result.is_ok());drop(stream);
+        let result={
+            let consume=self.handler.consume_message(context.clone(),sc.clone(),&mut state,value,&mut message);
+            tokio::pin!(consume);
+            tokio::select! {
+                result=&mut consume=>result,
+                _=session.context.cancelled()=>{context.cancel();consume.await},
+            }
+        };
+        let result=if result.is_ok() && (session.context.is_cancelled() || context.is_cancelled()) {Err(Box::new(RuntimeError::ContextCancelled) as HandlerError)} else {result};
+        let end=self.handler.end_request(context.clone(),sc,&result,state);
+        tokio::pin!(end);
+        tokio::select! {
+            _=&mut end=>{},
+            _=session.context.cancelled()=>{context.cancel();end.await;},
+        }
+        request_metrics.finish(result.is_ok());drop(stream);
     }
 }

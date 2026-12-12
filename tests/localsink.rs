@@ -35,9 +35,9 @@ impl EndpointHandler<String, i32, String> for Handler {
         &self,
         context: MessageContext,
         _stream: &dyn RuntimeStream,
-    ) -> (MessageContext, String) {
+    ) -> Result<(MessageContext, String), Box<dyn std::error::Error + Send + Sync>> {
         self.events.0.lock().unwrap().push("begin".to_owned());
-        (context, "state".to_owned())
+        Ok((context, "state".to_owned()))
     }
 
     async fn consume_message(

@@ -55,7 +55,7 @@ where HandlerState: Send + 'static, R: Send + Sync + 'static, E: Send + Sync + '
     async fn begin_request(&self, context: MessageContext, sc: &StreamContext<'_, R, E>)
         -> Result<BeginRequest<HandlerState>, HandlerError>;
 
-    /// Called once, including begin failure. None means begin returned no state.
+    /// Called once after successful begin; failed begin owns partial cleanup.
     /// The user may emit completion through sc; the SDK emits no completion event.
     async fn end_request(&self, context: MessageContext, sc: &StreamContext<'_, R, E>,
         result: &HandlerResult, state: Option<HandlerState>);
@@ -117,21 +117,25 @@ where HandlerState: Send + 'static, T: Send + Sync + 'static,
             let out = Collector::new(stream.stream().clone(), metrics.as_ref().map(|m| m.results.clone()), invocation.clone());
             let errors = Collector::new(stream.error_stream().clone(), None, invocation);
             let sc = StreamContext { stream: stream.stream(), collect: &out, errors: &errors };
-            let (context, state, result) = match handler.begin_request(context.clone(), &sc).await {
-                Err(error) => (context, None, Err(error)),
-                Ok(mut begun) => {
-                    let result = if let Some(error) = begun.error {
-                        Err(error)
-                    } else if begun.context.is_cancelled() {
-                        Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "Query cancelled").into())
-                    } else {
-                        operation.execute(begun.context.clone(), &sc, &mut begun.state, value, handler.as_ref()).await
-                    };
-                    (begun.context, Some(begun.state), result)
+            let mut begun = match handler.begin_request(context.clone(), &sc).await {
+                Err(error) => {
+                    if let Some(metrics) = &metrics { metrics.outcome(&Err(error), context.is_cancelled()); }
+                    return;
                 }
+                Ok(begun) => begun,
+            };
+            if let Some(error) = begun.error {
+                if let Some(metrics) = &metrics { metrics.outcome(&Err(error), begun.context.is_cancelled()); }
+                return;
+            }
+            let context = begun.context;
+            let result = if context.is_cancelled() {
+                Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "Query cancelled").into())
+            } else {
+                operation.execute(context.clone(), &sc, &mut begun.state, value, handler.as_ref()).await
             };
             if let Some(metrics) = &metrics { metrics.outcome(&result, context.is_cancelled()); }
-            handler.end_request(context, &sc, &result, state).await;
+            handler.end_request(context, &sc, &result, Some(begun.state)).await;
         });
         CompleteOnDrop::new(cancellation, request).await;
     }
