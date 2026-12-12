@@ -3,7 +3,10 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::runtime::{collector::Collector, common::MessageContext};
+use crate::runtime::{common::MessageContext, datasource::StreamContext};
+
+pub type HandlerError = Box<dyn std::error::Error + Send + Sync>;
+pub type HandlerResult<T = ()> = Result<T, HandlerError>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -29,16 +32,36 @@ pub struct ScheduleTrigger {
 /// generated endpoint function decides which values enter the declared input
 /// stream and emits them through the typed collector.
 #[async_trait]
-pub trait ScheduleEndpointFunction<T>: Send + Sync
+pub trait ScheduleEndpointFunction<State, T, R, E>: Send + Sync
 where
+    State: Send + 'static,
     T: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    E: Send + Sync + 'static,
 {
-    async fn on_trigger(
+    async fn begin_request(
         &self,
         context: MessageContext,
+        stream: StreamContext<T, R, E>,
+    ) -> HandlerResult<(MessageContext, State)>;
+
+    async fn consume_message(
+        &self,
+        context: MessageContext,
+        stream: StreamContext<T, R, E>,
+        state: &mut State,
         trigger: ScheduleTrigger,
-        out: &Collector<T>,
-    );
+    ) -> HandlerResult;
+
+    /// Result-bound calls finish after the actual reply; one-way calls finish
+    /// submission only. A rejected Begin owns its partial initialization cleanup.
+    async fn end_request(
+        &self,
+        context: MessageContext,
+        stream: StreamContext<T, R, E>,
+        result: &HandlerResult,
+        state: &mut State,
+    ) -> HandlerResult;
 }
 
 impl ScheduleTrigger {

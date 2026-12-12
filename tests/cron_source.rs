@@ -7,12 +7,14 @@ use tokio::{
 };
 
 use servicelib::{
-    Collector, MessageContext, Payload, ScheduleEndpointFunction, ScheduleTrigger,
+    MessageContext, Payload, ScheduleEndpointFunction, ScheduleTrigger,
     api::{ScheduleMissedRunPolicy, ScheduleOverlapPolicy},
     datasource::cron::{CronDataSource, make_croner_endpoint_consumer},
     operators::InputStream,
     runtime::{
         common::Consumer,
+        datasource::StreamContext,
+        schedule::HandlerResult,
         config::{
             CallSemantics, CronDataConnectorConfig, CronEndpointConfig, InputStreamConfig,
             RuntimeConfig, StreamConfig,
@@ -89,6 +91,101 @@ impl Consumer<String> for Capture {
 
 struct BuildScheduledValue;
 
+struct ObserveLifecycle {
+    mode: &'static str,
+    consumed: mpsc::UnboundedSender<MessageContext>,
+    ended: mpsc::UnboundedSender<(u8, bool, bool)>,
+}
+
+#[async_trait]
+impl ScheduleEndpointFunction<u8, String, (), String> for ObserveLifecycle {
+    async fn begin_request(
+        &self, context: MessageContext, stream: StreamContext<String, (), String>,
+    ) -> HandlerResult<(MessageContext, u8)> {
+        assert_eq!(stream.stream().name(), "scheduled input");
+        let _config = stream.stream().config();
+        Ok((context, 42))
+    }
+
+    async fn consume_message(
+        &self, context: MessageContext, stream: StreamContext<String, (), String>,
+        state: &mut u8, _trigger: ScheduleTrigger,
+    ) -> HandlerResult {
+        assert_eq!(*state, 42);
+        assert_eq!(stream.stream().name(), "scheduled input");
+        self.consumed.send(context).expect("lifecycle observer alive");
+        if self.mode == "consume_error" {
+            return Err(std::io::Error::other("original schedule failure").into());
+        }
+        Ok(())
+    }
+
+    async fn end_request(
+        &self, context: MessageContext, stream: StreamContext<String, (), String>,
+        result: &HandlerResult, state: &mut u8,
+    ) -> HandlerResult {
+        assert_eq!(stream.stream().name(), "scheduled input");
+        if let Err(error) = result {
+            assert!(error.is::<std::io::Error>(), "original failure must survive");
+        }
+        // Cleanup cannot reopen SDK admission, including one-way invocation.
+        stream.collect(context.clone(), "late".to_owned()).await;
+        self.ended.send((*state, result.is_ok(), context.is_cancelled()))
+            .expect("lifecycle observer alive");
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn schedule_lifecycle_owns_context_result_wait_and_teardown() {
+    for mode in ["result", "oneway", "consume_error", "cancel", "deadline"] {
+        let (environment, input) = runtime(true, "@every 100ms");
+        let results = Stream::new(&StreamConfig::new(3, "scheduled result"), environment.clone());
+        if mode != "oneway" {
+            input.set_source(&results).expect("result stream");
+        }
+        let (emissions, mut emitted) = mpsc::unbounded_channel();
+        input.stream().set_consumer(Arc::new(Capture(emissions)), 3);
+        let (consumed, mut consumption) = mpsc::unbounded_channel();
+        let (ended, mut endings) = mpsc::unbounded_channel();
+        let source = CronDataSource::new(4, environment).expect("cron source");
+        let endpoint = make_croner_endpoint_consumer(
+            &source, &input, ObserveLifecycle { mode, consumed, ended },
+        ).expect("normal schedule factory");
+        let owner = if mode == "deadline" {
+            MessageContext::with_deadline(tokio::time::Instant::now())
+        } else {
+            MessageContext::with_timeout(Duration::from_secs(5))
+        }.with_stream_id("lifecycle");
+        let context = owner.clone();
+        let trigger = ScheduleTrigger::new(2, "lifecycle", chrono::Utc::now(), chrono::Utc::now(),
+            servicelib::runtime::schedule::ScheduleBackend::Local);
+        let activation = tokio::spawn(async move {
+            endpoint.consume(context, Payload::new(trigger)).await;
+        });
+        if mode != "deadline" {
+            let work = tokio::time::timeout(Duration::from_secs(2), consumption.recv())
+                .await.expect("Consume reached").expect("observer alive");
+            if mode == "result" || mode == "cancel" {
+                assert!(endings.try_recv().is_err(), "End must await actual completion");
+                if mode == "result" {
+                    results.emit(work, Payload::new(())).await;
+                } else {
+                    owner.cancel();
+                }
+            }
+        }
+        let ended = tokio::time::timeout(Duration::from_secs(2), endings.recv())
+            .await.expect("End reached").expect("observer alive");
+        assert_eq!(ended, (42, mode == "result" || mode == "oneway",
+            mode == "cancel" || mode == "deadline"));
+        tokio::time::timeout(Duration::from_secs(2), activation)
+            .await.expect("activation ended").expect("activation joined");
+        assert!(endings.try_recv().is_err(), "End is once per successful Begin");
+        assert!(emitted.try_recv().is_err(), "End cannot submit graph work");
+    }
+}
+
 #[tokio::test]
 async fn empty_cron_activation_waits_for_explicit_result() {
     let (environment, input) = runtime(true, "@every 10ms");
@@ -116,9 +213,23 @@ async fn empty_cron_activation_waits_for_explicit_result() {
 struct CaptureInterval(mpsc::UnboundedSender<(MessageContext, ScheduleTrigger)>);
 
 #[async_trait]
-impl ScheduleEndpointFunction<String> for CaptureInterval {
-    async fn on_trigger(&self, context: MessageContext, trigger: ScheduleTrigger, _out: &Collector<String>) {
+impl ScheduleEndpointFunction<(), String, (), String> for CaptureInterval {
+    async fn begin_request(&self, context: MessageContext, stream: StreamContext<String, (), String>)
+        -> HandlerResult<(MessageContext, ())> {
+        assert_eq!(stream.stream().name(), "scheduled input");
+        let _config = stream.stream().config();
+        Ok((context, ()))
+    }
+
+    async fn consume_message(&self, context: MessageContext, _stream: StreamContext<String, (), String>,
+        _state: &mut (), trigger: ScheduleTrigger) -> HandlerResult {
         self.0.send((context, trigger)).expect("interval receiver alive");
+        Ok(())
+    }
+
+    async fn end_request(&self, _context: MessageContext, _stream: StreamContext<String, (), String>,
+        _result: &HandlerResult, _state: &mut ()) -> HandlerResult {
+        Ok(())
     }
 }
 
@@ -148,18 +259,30 @@ async fn interval_source_keeps_subsecond_cadence_and_owner() {
 }
 
 #[async_trait]
-impl ScheduleEndpointFunction<String> for BuildScheduledValue {
-    async fn on_trigger(
+impl ScheduleEndpointFunction<(), String, (), String> for BuildScheduledValue {
+    async fn begin_request(&self, context: MessageContext, _stream: StreamContext<String, (), String>)
+        -> HandlerResult<(MessageContext, ())> {
+        Ok((context, ()))
+    }
+
+    async fn consume_message(
         &self,
         context: MessageContext,
+        stream: StreamContext<String, (), String>,
+        _state: &mut (),
         trigger: ScheduleTrigger,
-        out: &Collector<String>,
-    ) {
-        out.collect(
+    ) -> HandlerResult {
+        stream.collect(
             context,
             format!("{}:{:?}", trigger.schedule_id, trigger.backend),
         )
         .await;
+        Ok(())
+    }
+
+    async fn end_request(&self, _context: MessageContext, _stream: StreamContext<String, (), String>,
+        _result: &HandlerResult, _state: &mut ()) -> HandlerResult {
+        Ok(())
     }
 }
 
@@ -297,15 +420,27 @@ struct HoldOccurrence {
 }
 
 #[async_trait]
-impl ScheduleEndpointFunction<String> for HoldOccurrence {
-    async fn on_trigger(
+impl ScheduleEndpointFunction<(), String, (), String> for HoldOccurrence {
+    async fn begin_request(&self, context: MessageContext, _stream: StreamContext<String, (), String>)
+        -> HandlerResult<(MessageContext, ())> {
+        Ok((context, ()))
+    }
+
+    async fn consume_message(
         &self,
         context: MessageContext,
+        _stream: StreamContext<String, (), String>,
+        _state: &mut (),
         _trigger: ScheduleTrigger,
-        _out: &Collector<String>,
-    ) {
+    ) -> HandlerResult {
         self.contexts.send(context).expect("test receiver remains alive");
         self.release.notified().await;
+        Ok(())
+    }
+
+    async fn end_request(&self, _context: MessageContext, _stream: StreamContext<String, (), String>,
+        _result: &HandlerResult, _state: &mut ()) -> HandlerResult {
+        Ok(())
     }
 }
 

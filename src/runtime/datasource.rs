@@ -287,6 +287,7 @@ where
     E: Send + Sync + 'static,
 {
     input_stream: InputStream<T, R, E>,
+    admission: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl<T, R, E> Clone for StreamContext<T, R, E>
@@ -298,6 +299,7 @@ where
     fn clone(&self) -> Self {
         Self {
             input_stream: self.input_stream.clone(),
+            admission: self.admission.clone(),
         }
     }
 }
@@ -309,7 +311,23 @@ where
     E: Send + Sync + 'static,
 {
     pub fn new(input_stream: InputStream<T, R, E>) -> Self {
-        Self { input_stream }
+        Self { input_stream, admission: None }
+    }
+
+    pub(crate) fn scoped(
+        input_stream: InputStream<T, R, E>,
+    ) -> (Self, Arc<std::sync::atomic::AtomicBool>) {
+        let admission = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        (
+            Self { input_stream, admission: Some(Arc::clone(&admission)) },
+            admission,
+        )
+    }
+
+    fn accepting(&self) -> bool {
+        self.admission.as_ref().is_none_or(|admission| {
+            admission.load(std::sync::atomic::Ordering::Acquire)
+        })
     }
 
     pub fn stream(&self) -> &Stream<T> {
@@ -326,14 +344,18 @@ where
 
     /// Pass existing shared storage into the graph without cloning the value.
     pub async fn collect_payload(&self, context: MessageContext, payload: Payload<T>) {
-        self.input_stream.consume_payload(context, payload).await;
+        if self.accepting() {
+            self.input_stream.consume_payload(context, payload).await;
+        }
     }
 
     pub async fn error_collect(&self, context: MessageContext, value: E) {
-        self.input_stream
-            .error_stream()
-            .emit(context, Payload::new(value))
-            .await;
+        if self.accepting() {
+            self.input_stream
+                .error_stream()
+                .emit(context, Payload::new(value))
+                .await;
+        }
     }
 }
 

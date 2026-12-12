@@ -23,9 +23,9 @@ use crate::{
     runtime::{
         common::{Consumer, MessageContext, Payload, RuntimeEndpointConsumer, new_stream_id},
         config::{CronDataConnectorConfig, CronEndpointConfig, RuntimeEndpointConfig},
-        datasource::{DataSource, DataSourceEndpointMetrics},
+        datasource::{DataSource, DataSourceEndpointMetrics, StreamContext},
         environment::{Lifecycle, RuntimeEnvironment, RuntimeError, RuntimeResult},
-        schedule::{ScheduleBackend, ScheduleEndpointFunction, ScheduleTrigger},
+        schedule::{HandlerResult, ScheduleBackend, ScheduleEndpointFunction, ScheduleTrigger},
     },
 };
 
@@ -386,25 +386,28 @@ async fn run_scheduler(
     Ok(())
 }
 
-pub struct CronEndpointConsumer<T, R, E, F>
+pub struct CronEndpointConsumer<State, T, R, E, F>
 where
+    State: Send + 'static,
     T: Send + Sync + 'static,
     R: Send + Sync + 'static,
     E: Send + Sync + 'static,
-    F: ScheduleEndpointFunction<T>,
+    F: ScheduleEndpointFunction<State, T, R, E>,
 {
     input: InputStream<T, R, E>,
     function: F,
     metrics: DataSourceEndpointMetrics,
     pending: Arc<Mutex<HashMap<String, oneshot::Sender<()>>>>,
+    state: std::marker::PhantomData<fn() -> State>,
 }
 
-impl<T, R, E, F> Consumer<ScheduleTrigger> for CronEndpointConsumer<T, R, E, F>
+impl<State, T, R, E, F> Consumer<ScheduleTrigger> for CronEndpointConsumer<State, T, R, E, F>
 where
+    State: Send + 'static,
     T: Send + Sync + 'static,
     R: Send + Sync + 'static,
     E: Send + Sync + 'static,
-    F: ScheduleEndpointFunction<T>,
+    F: ScheduleEndpointFunction<State, T, R, E>,
 {
     async fn consume(&self, context: MessageContext, payload: Payload<ScheduleTrigger>) {
         let context = crate::runtime::datasource::apply_endpoint_tracing(
@@ -413,66 +416,82 @@ where
             self.input.endpoint_id(),
         );
         let started = self.metrics.request_start();
-        let stream_id = context.stream_id().map(ToOwned::to_owned);
-        let result = if self.input.result_stream().is_some() {
-            let Some(stream_id) = stream_id else {
-                tracing::error!(endpoint = %self.input.endpoint_name().unwrap_or_default(),
-                    "cron endpoint activation has no stream id");
-                self.metrics.request_end(started, false);
-                return;
-            };
-            let (sender, receiver) = oneshot::channel();
-            let inserted = {
-                let mut pending = self
-                    .pending
-                    .lock()
-                    .expect("cron pending-result lock poisoned");
-                match pending.entry(stream_id.clone()) {
-                    std::collections::hash_map::Entry::Vacant(entry) => {
-                        entry.insert(sender);
-                        true
-                    }
-                    std::collections::hash_map::Entry::Occupied(_) => false,
-                }
-            };
-            if !inserted {
-                tracing::error!(%stream_id, "duplicate active cron endpoint execution");
+        let (stream, admission) = StreamContext::scoped(self.input.clone());
+        let (context, mut state) = match self.function.begin_request(context, stream.clone()).await {
+            Ok(begun) => begun,
+            Err(error) => {
+                admission.store(false, Ordering::Release);
+                tracing::error!(%error, "cron BeginRequest failed");
                 self.metrics.request_end(started, false);
                 return;
             }
-            self.metrics.pending_add(&stream_id);
-            Some((stream_id, receiver))
-        } else {
-            None
         };
-        self.function
-            .on_trigger(
-                context,
-                payload.into_value(),
-                &self.input.stream().collector(),
-            )
-            .await;
-        let success = if let Some((stream_id, receiver)) = result {
-            let received = receiver.await.is_ok();
-            self.pending
-                .lock()
-                .expect("cron pending-result lock poisoned")
-                .remove(&stream_id);
+        let mut pending_id = None;
+        let result: HandlerResult = async {
+            if context.is_cancelled() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted, "cron request cancelled or expired").into());
+            }
+            let receiver = if self.input.result_stream().is_some() {
+                let stream_id = context.stream_id().ok_or_else(|| std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput, "cron activation has no stream id"))?.to_owned();
+                let (sender, receiver) = oneshot::channel();
+                {
+                    let mut pending = self.pending.lock().expect("cron pending-result lock poisoned");
+                    match pending.entry(stream_id.clone()) {
+                        std::collections::hash_map::Entry::Vacant(entry) => { entry.insert(sender); }
+                        std::collections::hash_map::Entry::Occupied(_) => {
+                            return Err(std::io::Error::new(
+                                std::io::ErrorKind::AlreadyExists, "duplicate active cron execution").into());
+                        }
+                    }
+                }
+                self.metrics.pending_add(&stream_id);
+                pending_id = Some(stream_id);
+                Some(receiver)
+            } else {
+                None
+            };
+            self.function.consume_message(
+                context.clone(), stream.clone(), &mut state, payload.into_value()).await?;
+            if let Some(receiver) = receiver {
+                tokio::select! {
+                    biased;
+                    reply = receiver => {
+                        reply.map_err(|_| std::io::Error::new(
+                            std::io::ErrorKind::BrokenPipe, "cron result channel closed"))?;
+                    }
+                    _ = context.cancelled() => {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::Interrupted, "cron result wait cancelled or expired").into());
+                    }
+                }
+            }
+            Ok(())
+        }.await;
+        if let Some(stream_id) = pending_id {
+            self.pending.lock().expect("cron pending-result lock poisoned").remove(&stream_id);
             self.metrics.pending_remove(&stream_id);
-            received
-        } else {
-            true
-        };
-        self.metrics.request_end(started, success);
+        }
+        admission.store(false, Ordering::Release);
+        let cleanup = self.function.end_request(context, stream, &result, &mut state).await;
+        if let Err(error) = &result {
+            tracing::error!(%error, "cron request failed");
+        }
+        if let Err(error) = &cleanup {
+            tracing::error!(%error, "cron EndRequest failed");
+        }
+        self.metrics.request_end(started, result.is_ok() && cleanup.is_ok());
     }
 }
 
-impl<T, R, E, F> RuntimeEndpointConsumer for CronEndpointConsumer<T, R, E, F>
+impl<State, T, R, E, F> RuntimeEndpointConsumer for CronEndpointConsumer<State, T, R, E, F>
 where
+    State: Send + 'static,
     T: Send + Sync + 'static,
     R: Send + Sync + 'static,
     E: Send + Sync + 'static,
-    F: ScheduleEndpointFunction<T> + 'static,
+    F: ScheduleEndpointFunction<State, T, R, E> + 'static,
 {
     fn id(&self) -> i32 {
         self.input.endpoint_id()
@@ -483,16 +502,17 @@ where
     }
 }
 
-pub fn make_croner_endpoint_consumer<T, R, E, F>(
+pub fn make_croner_endpoint_consumer<State, T, R, E, F>(
     data_source: &Arc<CronDataSource>,
     input: &InputStream<T, R, E>,
     function: F,
-) -> RuntimeResult<Arc<CronEndpointConsumer<T, R, E, F>>>
+) -> RuntimeResult<Arc<CronEndpointConsumer<State, T, R, E, F>>>
 where
+    State: Send + 'static,
     T: Send + Sync + 'static,
     R: Send + Sync + 'static,
     E: Send + Sync + 'static,
-    F: ScheduleEndpointFunction<T> + 'static,
+    F: ScheduleEndpointFunction<State, T, R, E> + 'static,
 {
     let config = data_source.endpoint_config(input.endpoint_id())?;
     let pending = Arc::new(Mutex::new(HashMap::new()));
@@ -501,6 +521,7 @@ where
         function,
         metrics: DataSourceEndpointMetrics::from_input(input)?,
         pending: Arc::clone(&pending),
+        state: std::marker::PhantomData,
     });
     if input.result_stream().is_some() {
         input.set_result_consumer(Arc::new(CronResultConsumer { pending }));
