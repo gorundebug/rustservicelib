@@ -837,6 +837,7 @@ impl ServiceApp {
     }
 
     pub async fn stop(&self, context: MessageContext) -> RuntimeResult<()> {
+        self.environment.close_config_listeners();
         let config = self.config();
         let context = context.with_timeout_limit(Duration::from_millis(
             u64::try_from(config.shutdown_timeout).unwrap_or_default(),

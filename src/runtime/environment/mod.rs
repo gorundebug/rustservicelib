@@ -93,8 +93,24 @@ pub(crate) trait RuntimeBuildable: Send + Sync {
     fn build(&self) -> RuntimeResult<()>;
 }
 
+/// Synchronous observer of an accepted read-only configuration snapshot.
+pub type ConfigListener = Arc<dyn Fn(Arc<RuntimeConfig>) + Send + Sync>;
+
+#[derive(Default)]
+struct ConfigListeners {
+    delivery: Mutex<()>,
+    state: Mutex<ConfigListenerState>,
+}
+
+#[derive(Default)]
+struct ConfigListenerState {
+    closed: bool,
+    listeners: Vec<ConfigListener>,
+}
+
 #[derive(Clone)]
 pub struct RuntimeEnvironment {
+    config_listeners: Arc<ConfigListeners>,
     serdes: Arc<SerdeRegistry>,
     service_id: Option<i32>,
     runtime_config: Arc<ArcSwap<RuntimeConfig>>,
@@ -119,6 +135,7 @@ impl Default for RuntimeEnvironment {
     fn default() -> Self {
         let metrics_engine = Arc::new(PrometheusMetricsEngine::new());
         Self {
+            config_listeners: Arc::new(ConfigListeners::default()),
             service_id: None,
             serdes: Arc::new(SerdeRegistry::default()),
             runtime_config: Arc::new(ArcSwap::from_pointee(RuntimeConfig::default())),
@@ -285,13 +302,38 @@ impl RuntimeEnvironment {
         self.runtime_config().service_by_id(id)
     }
 
+    /// Registers for future snapshots; no initial replay or manual unsubscribe.
+    pub fn register_config_listener(&self, listener: ConfigListener) {
+        let mut state = self.config_listeners.state.lock().expect("config listener lock poisoned");
+        assert!(!state.closed, "config listener registered after service stop");
+        state.listeners.push(listener);
+    }
+
+    pub(crate) fn close_config_listeners(&self) {
+        let _delivery = self.config_listeners.delivery.lock().expect("config delivery lock poisoned");
+        let mut state = self.config_listeners.state.lock().expect("config listener lock poisoned");
+        state.closed = true;
+        state.listeners.clear();
+    }
+
     pub fn publish_runtime_config(&self, config: Arc<RuntimeConfig>) {
-        self.runtime_config.store(config);
+        let _delivery = self.config_listeners.delivery.lock().expect("config delivery lock poisoned");
+        self.runtime_config.store(Arc::clone(&config));
         for pool in self.task_pools() {
             pool.reload_config();
         }
         for pool in self.priority_task_pools() {
             pool.reload_config();
+        }
+        let listeners = {
+            let state = self.config_listeners.state.lock().expect("config listener lock poisoned");
+            if state.closed { return; }
+            state.listeners.clone()
+        };
+        for listener in listeners {
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| listener(Arc::clone(&config)))).is_err() {
+                ::tracing::error!("config listener panicked");
+            }
         }
     }
 
@@ -604,3 +646,6 @@ mod parallel_lifetime_contract_tests;
 
 #[cfg(test)]
 mod operator_schedule_contract_tests;
+
+#[cfg(test)]
+mod config_listener_tests;
