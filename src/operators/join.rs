@@ -4,7 +4,7 @@ use futures::FutureExt;
 
 use crate::runtime::{
     collector::{Collect, Collector},
-    common::{Consumer, MessageContext, Payload, RuntimeStream},
+    common::{Consumer, MessageContext, Payload},
     config::{JoinStreamConfig, JoinType},
     datastruct::KeyValue,
     environment::RuntimeResult,
@@ -34,7 +34,7 @@ where
     fn join(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         key: K,
         left: Vec<L>,
         right: Vec<R>,
@@ -55,7 +55,7 @@ where
     fn join(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         key: K,
         left: Vec<L>,
         right: Vec<R>,

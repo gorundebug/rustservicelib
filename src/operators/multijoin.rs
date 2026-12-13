@@ -10,7 +10,7 @@ use futures::FutureExt;
 
 use crate::runtime::{
     collector::{Collect, Collector},
-    common::{Consumer, MessageContext, Payload, RuntimeStream},
+    common::{Consumer, MessageContext, Payload},
     config::MultiJoinStreamConfig,
     datastruct::KeyValue,
     environment::{RuntimeEnvironment, RuntimeResult},
@@ -26,7 +26,7 @@ where
     fn multi_join(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         key: K,
         values: JoinValues,
         out: &impl Collect<O>,
@@ -44,7 +44,7 @@ where
     fn multi_join(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         key: K,
         values: JoinValues,
         out: &impl Collect<O>,

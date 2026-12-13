@@ -94,6 +94,16 @@ pub(crate) trait RuntimeBuildable: Send + Sync {
 }
 
 /// Synchronous observer of an accepted read-only configuration snapshot.
+/// Capabilities available to business makers; configuration arrives via their
+/// typed argument and later accepted-snapshot notifications.
+pub trait ServiceEnvironment: Send + Sync {
+    fn register_config_listener(&self, listener: ConfigListener);
+    fn metrics(&self) -> &Metrics;
+    fn logs_engine(&self) -> &Arc<dyn LogsEngine>;
+    fn tracing_engine(&self) -> &Arc<dyn TracingEngine>;
+    fn tracing_enabled(&self) -> bool;
+}
+
 pub type ConfigListener = Arc<dyn Fn(Arc<RuntimeConfig>) + Send + Sync>;
 
 #[derive(Default)]
@@ -649,3 +659,11 @@ mod operator_schedule_contract_tests;
 
 #[cfg(test)]
 mod config_listener_tests;
+
+impl ServiceEnvironment for RuntimeEnvironment {
+    fn register_config_listener(&self, listener: ConfigListener) { RuntimeEnvironment::register_config_listener(self, listener); }
+    fn metrics(&self) -> &Metrics { RuntimeEnvironment::metrics(self) }
+    fn logs_engine(&self) -> &Arc<dyn LogsEngine> { RuntimeEnvironment::logs_engine(self) }
+    fn tracing_engine(&self) -> &Arc<dyn TracingEngine> { RuntimeEnvironment::tracing_engine(self) }
+    fn tracing_enabled(&self) -> bool { RuntimeEnvironment::tracing_enabled(self) }
+}

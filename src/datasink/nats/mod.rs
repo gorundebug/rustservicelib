@@ -134,7 +134,7 @@ pub fn make_nats_endpoint_consumer<H,T,R,E,F>(stream:&Arc<SinkStreamWithResult<T
     let publication_metrics=Arc::new(PublicationMetrics::new(sink.environment.metrics(),if sink.config.jetstream(){"jetstream"}else{"nats"},&sink.config.name,&config.name)?);
     let request_metrics=RequestMetrics::new(sink.environment.metrics(),if sink.config.jetstream(){"jetstream"}else{"nats"},&sink.config.name,&config.name)?;
     let endpoint=Arc::new(NatsEndpoint{publication_metrics,request_metrics,config:config.clone(),sink,stream:Arc::downgrade(stream),handler,_state:PhantomData});
-    stream.set_sink_consumer(endpoint.clone())?;stream.environment().register_endpoint_consumer(endpoint.clone())?;Ok(endpoint)
+    stream.set_sink_consumer(endpoint.clone())?;stream.runtime_environment().register_endpoint_consumer(endpoint.clone())?;Ok(endpoint)
 }
 impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static> RuntimeEndpointConsumer for NatsEndpoint<H,T,R,E,F>{fn id(&self)->i32{self.config.id}fn function_implementation(&self)->&'static str{std::any::type_name::<F>()}}
 impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static> Consumer<T> for NatsEndpoint<H,T,R,E,F>{

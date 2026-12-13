@@ -3,7 +3,7 @@ use std::sync::Arc;
 use super::error::ErrorStream;
 use crate::runtime::{
     collector::{Collect, Collector},
-    common::{Consumer, MessageContext, Payload, RuntimeStream},
+    common::{Consumer, MessageContext, Payload},
     config::ProcessStreamConfig,
     environment::RuntimeResult,
     stream::Stream,
@@ -30,7 +30,7 @@ where
     fn process(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         value: &T,
         out: &impl Collect<R>,
         error: &impl Collect<E>,
@@ -49,7 +49,7 @@ where
     fn process(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         value: &T,
         out: &impl Collect<R>,
         error: &impl Collect<E>,

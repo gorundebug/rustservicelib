@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::runtime::{
     collector::{Collect, Collector},
-    common::{Consumer, MessageContext, Payload, RuntimeStream},
+    common::{Consumer, MessageContext, Payload},
     config::FilterStreamConfig,
     environment::RuntimeResult,
     stream::Stream,
@@ -28,7 +28,7 @@ where
     fn filter(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         value: &T,
     ) -> impl std::future::Future<Output = bool> + Send;
 }
@@ -43,7 +43,7 @@ where
     fn filter(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         value: &T,
     ) -> impl std::future::Future<Output = bool> + Send {
         self.as_ref().filter(context, stream, value)

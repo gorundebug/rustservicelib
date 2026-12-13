@@ -77,16 +77,27 @@ fn filtered_operator_and_grpc_spans_preserve_the_propagation_context() {
     };
 
     struct GroupedStream(RuntimeEnvironment);
-    impl RuntimeStream for GroupedStream {
-        fn id(&self) -> i32 {
+    impl crate::runtime::common::Stream for GroupedStream {
+    fn id(&self) -> i32 {
             1
         }
-        fn name(&self) -> String {
+
+    fn name(&self) -> String {
             "Reserve".to_owned()
         }
-        fn environment(&self) -> &RuntimeEnvironment {
+
+    fn environment(&self) -> &dyn crate::runtime::environment::ServiceEnvironment {
             &self.0
         }
+}
+
+impl RuntimeStream for GroupedStream {
+    fn runtime_environment(&self) -> &RuntimeEnvironment {
+            &self.0
+        }
+
+
+
         fn tracing_labels(&self) -> (&str, &str, &str) {
             ("Reserve", "booking", "Inventory")
         }
@@ -128,16 +139,27 @@ fn noop_tracing_environment_skips_sampled_operator_spans() {
     use crate::runtime::{config::CallSemantics, environment::RuntimeEnvironment};
 
     struct Stream(RuntimeEnvironment);
-    impl RuntimeStream for Stream {
-        fn id(&self) -> i32 {
+    impl crate::runtime::common::Stream for Stream {
+    fn id(&self) -> i32 {
             1
         }
-        fn name(&self) -> String {
+
+    fn name(&self) -> String {
             "Reserve".to_owned()
         }
-        fn environment(&self) -> &RuntimeEnvironment {
+
+    fn environment(&self) -> &dyn crate::runtime::environment::ServiceEnvironment {
             &self.0
         }
+}
+
+impl RuntimeStream for Stream {
+    fn runtime_environment(&self) -> &RuntimeEnvironment {
+            &self.0
+        }
+
+
+
         fn tracing_labels(&self) -> (&str, &str, &str) {
             ("Reserve", "booking", "Inventory")
         }

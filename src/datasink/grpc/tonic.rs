@@ -1,3 +1,4 @@
+use crate::runtime::common::Stream as _;
 use std::sync::{
     Arc, RwLock,
     atomic::{AtomicU8, AtomicUsize, Ordering},
@@ -141,7 +142,7 @@ impl TonicDataSink {
         R: Send + Sync + 'static,
         E: Send + Sync + 'static,
     {
-        let runtime = stream.environment().runtime_config();
+        let runtime = stream.runtime_environment().runtime_config();
         let endpoint = runtime
             .endpoint_by_id(stream.endpoint_id())
             .ok_or_else(|| {
@@ -162,7 +163,7 @@ impl TonicDataSink {
             })?;
         match connector.as_ref() {
             RuntimeDataConnectorConfig::Grpc(config) => {
-                Self::from_config(stream.environment().clone(), config)
+                Self::from_config(stream.runtime_environment().clone(), config)
             }
             _ => Err(RuntimeError::InvalidConfiguration(format!(
                 "endpoint {:?} does not reference a gRPC data connector",

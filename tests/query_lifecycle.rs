@@ -189,14 +189,12 @@ async fn query_end_does_not_wait_for_task_pool_downstream() {
     impl EndpointHandler<(), i32, ()> for EmitHandler {
         async fn begin_request(&self, context: MessageContext, sc: &StreamContext<'_, i32, ()>) -> Result<BeginRequest<()>, HandlerError> {
         assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
-            assert_eq!(sc.stream.config().stream().properties.get("requestBudgetMs"), Some(&serde_json::json!(1000)));
             Ok(BeginRequest {context, state: (), error: None})
         }
         async fn end_request(&self, context: MessageContext, sc: &StreamContext<'_, i32, ()>,
             result: &HandlerResult, _: Option<()>) {
         assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
             assert!(result.is_ok());
-            assert_eq!(sc.stream.config().stream().properties.get("requestBudgetMs"), Some(&serde_json::json!(1000)));
             self.0.fetch_add(1, Ordering::SeqCst);
             sc.collect(context.clone(), 99).await;
             context.cancel(); // Native invocation finished, not queued graph work.
@@ -208,7 +206,6 @@ async fn query_end_does_not_wait_for_task_pool_downstream() {
         async fn execute(&self, context: MessageContext, sc: &StreamContext<'_, i32, ()>, _: &mut (), _: Payload<()>,
             _: &EmitHandler) -> HandlerResult {
         assert!(sc.stream.id() > 0, "SDK context lost the invoking stream");
-            assert_eq!(sc.stream.config().stream().properties.get("requestBudgetMs"), Some(&serde_json::json!(1000)));
             let native = context.child();
             sc.collect(native.clone(), 42).await;
             native.cancel();

@@ -1108,10 +1108,15 @@ where
     async fn consume(&self, _context: MessageContext, _payload: Payload<T>) {}
 }
 
-pub trait RuntimeStream: Send + Sync {
+/// Business-facing stream identity and service capabilities.
+pub trait Stream: Send + Sync {
     fn id(&self) -> i32;
     fn name(&self) -> String;
-    fn environment(&self) -> &crate::runtime::environment::RuntimeEnvironment;
+    fn environment(&self) -> &dyn crate::runtime::environment::ServiceEnvironment;
+}
+
+pub trait RuntimeStream: Stream {
+    fn runtime_environment(&self) -> &crate::runtime::environment::RuntimeEnvironment;
 
     /// Borrow immutable stream, pipeline and component labels cached at construction.
     fn tracing_labels(&self) -> (&str, &str, &str);
@@ -1121,7 +1126,7 @@ pub trait RuntimeStream: Send + Sync {
         context: MessageContext,
         operation: &'static str,
     ) -> (MessageContext, Option<tracing::Span>) {
-        if !self.environment().tracing_enabled() || !context.sampling_enabled() {
+        if !self.runtime_environment().tracing_enabled() || !context.sampling_enabled() {
             return (context, None);
         }
         let (stream, pipeline, component) = self.tracing_labels();

@@ -276,7 +276,7 @@ impl EndpointHandler<(), u32, u32, String> for FailureProbe {
 }
 struct Identity;
 impl crate::operators::MapFunction<u32, u32> for Identity {
-    async fn map(&self, context: MessageContext, _: &dyn RuntimeStream, value: &u32, out: &impl crate::runtime::collector::Collect<u32>) {
+    async fn map(&self, context: MessageContext, _: &dyn crate::runtime::common::Stream, value: &u32, out: &impl crate::runtime::collector::Collect<u32>) {
         out.emit(context, Payload::new(*value)).await;
     }
 }

@@ -276,7 +276,7 @@ fn configured_stream_id(runtime_id: i32) -> i32 {
         .expect("runtime stream ID cannot be i32::MIN")
 }
 
-impl<T> RuntimeStream for Stream<T>
+impl<T> crate::runtime::common::Stream for Stream<T>
 where
     T: Send + Sync + 'static,
 {
@@ -288,9 +288,23 @@ where
         self.name()
     }
 
-    fn environment(&self) -> &RuntimeEnvironment {
+    fn environment(&self) -> &dyn crate::runtime::environment::ServiceEnvironment {
         self.environment()
     }
+}
+
+impl<T> RuntimeStream for Stream<T>
+where
+    T: Send + Sync + 'static,
+{
+    fn runtime_environment(&self) -> &RuntimeEnvironment {
+        self.environment()
+    }
+
+
+
+
+
 
     fn tracing_labels(&self) -> (&str, &str, &str) {
         (

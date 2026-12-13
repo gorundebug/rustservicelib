@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::runtime::{
     collector::{Collect, Collector},
-    common::{Consumer, MessageContext, Payload, RuntimeStream},
+    common::{Consumer, MessageContext, Payload},
     config::KeyByStreamConfig,
     datastruct::KeyValue,
     environment::RuntimeResult,
@@ -36,7 +36,7 @@ where
     fn key_by(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         value: &T,
         out: &impl Collect<KeyValue<K, V>>,
     ) -> impl std::future::Future<Output = ()> + Send;
@@ -54,7 +54,7 @@ where
     fn key_by(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         value: &T,
         out: &impl Collect<KeyValue<K, V>>,
     ) -> impl std::future::Future<Output = ()> + Send {

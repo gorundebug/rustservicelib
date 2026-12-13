@@ -91,7 +91,7 @@ where
     E: Send + Sync + 'static,
 {
     async fn consume(&self, context: MessageContext, payload: Payload<T>) {
-        if let Some(endpoint) = self.environment().runtime_config().endpoint_by_id(self.endpoint_id) {
+        if let Some(endpoint) = self.runtime_environment().runtime_config().endpoint_by_id(self.endpoint_id) {
             if matches!(endpoint.as_ref(), RuntimeEndpointConfig::Query(config) if !config.enabled)
                 || matches!(endpoint.as_ref(), RuntimeEndpointConfig::S3Query(config) if !config.enabled) {
                 return;
@@ -107,7 +107,7 @@ where
     }
 }
 
-impl<T, R, E> RuntimeStream for QueryStream<T, R, E>
+impl<T, R, E> crate::runtime::common::Stream for QueryStream<T, R, E>
 where
     T: Send + Sync + 'static,
     R: Send + Sync + 'static,
@@ -121,9 +121,25 @@ where
         self.result_stream.name()
     }
 
-    fn environment(&self) -> &RuntimeEnvironment {
-        self.result_stream.environment()
+    fn environment(&self) -> &dyn crate::runtime::environment::ServiceEnvironment {
+        self.result_stream.runtime_environment()
     }
+}
+
+impl<T, R, E> RuntimeStream for QueryStream<T, R, E>
+where
+    T: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    E: Send + Sync + 'static,
+{
+    fn runtime_environment(&self) -> &RuntimeEnvironment {
+        self.result_stream.runtime_environment()
+    }
+
+
+
+
+
 
     fn tracing_labels(&self) -> (&str, &str, &str) {
         self.result_stream.tracing_labels()

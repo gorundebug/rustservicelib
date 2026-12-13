@@ -312,11 +312,15 @@ where
         Self { input_stream }
     }
 
-    pub fn stream(&self) -> &Stream<T> {
+    pub(crate) fn runtime_stream(&self) -> &Stream<T> {
         self.input_stream.stream()
     }
 
-    pub fn result_stream(&self) -> Option<Stream<R>> {
+    pub fn stream(&self) -> &dyn crate::runtime::common::Stream {
+        self.input_stream.stream()
+    }
+
+    pub fn result_stream(&self) -> Option<impl crate::runtime::common::Stream> {
         self.input_stream.result_stream()
     }
 

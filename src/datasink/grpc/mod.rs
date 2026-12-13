@@ -1,3 +1,4 @@
+use crate::runtime::common::Stream as _;
 use std::{
     collections::BTreeMap,
     error::Error,
@@ -48,7 +49,7 @@ pub(crate) fn start_output_span(
     stream: &dyn RuntimeStream,
     endpoint: &str,
 ) -> (MessageContext, tracing::Span) {
-    if !stream.environment().tracing_enabled() || !context.sampling_enabled() {
+    if !stream.runtime_environment().tracing_enabled() || !context.sampling_enabled() {
         return (context, tracing::Span::none());
     }
     let (stream_name, pipeline_name, component_name) = stream.tracing_labels();
@@ -319,7 +320,7 @@ impl EndpointMetrics {
         .collect::<BTreeMap<_, _>>();
         let scope = stream
             .stream()
-            .environment()
+            .runtime_environment()
             .metrics()
             .scope("datasink_endpoint", labels);
         let enabled = !stream.stream().environment().metrics().is_noop();

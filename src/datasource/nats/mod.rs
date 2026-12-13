@@ -77,9 +77,9 @@ impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,
         self.observations.observe(&message);
         let mut metadata=owner.metadata().clone();
         if let Some(headers)=&message.message.headers{for (key,values) in headers.iter(){if let Some(value)=values.first(){metadata.insert(key.to_string(),value.to_string());}}}
-        let tracing=self.stream.stream().environment().tracing_enabled();
+        let tracing=self.stream.runtime_stream().environment().tracing_enabled();
         let mut context=if tracing{owner.child().with_metadata(metadata)}else{owner.child().with_metadata_untraced(metadata)};
-        context=crate::runtime::datasource::apply_endpoint_tracing(context,self.stream.stream().environment(),self.config.id);
+        context=crate::runtime::datasource::apply_endpoint_tracing(context,self.stream.runtime_stream().environment(),self.config.id);
         let span=if tracing&&context.sampling_enabled(){let span=tracing::info_span!("nats.input",endpoint=self.config.name,subject=self.config.subject);let _=span.set_parent(context.open_telemetry_context().clone());context=context.with_span_context(&span);Some(span)}else{None};
         let _span=span;
         if context.stream_id().is_none(){context=context.with_stream_id(new_stream_id());}

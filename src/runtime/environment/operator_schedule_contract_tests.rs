@@ -176,7 +176,7 @@ impl DelayFunction<Value> for Delay {
     async fn duration(
         &self,
         _context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn crate::runtime::common::Stream,
         _value: &Value,
     ) -> Duration {
         self.0

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::runtime::{
     collector::{Collect, Collector},
-    common::{Consumer, MessageContext, Payload, RuntimeStream},
+    common::{Consumer, MessageContext, Payload},
     config::MapStreamConfig,
     environment::RuntimeResult,
     stream::Stream,
@@ -28,7 +28,7 @@ where
     fn map(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         value: &T,
         out: &impl Collect<R>,
     ) -> impl std::future::Future<Output = ()> + Send;
@@ -45,7 +45,7 @@ where
     fn map(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         value: &T,
         out: &impl Collect<R>,
     ) -> impl std::future::Future<Output = ()> + Send {

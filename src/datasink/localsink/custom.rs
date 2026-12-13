@@ -34,13 +34,13 @@ where
     async fn begin_request(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
     ) -> Result<(MessageContext, HandlerState), HandlerError>;
 
     async fn consume_message(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         handler_state: &mut HandlerState,
         value: Payload<T>,
         result_stream: &Stream<R>,
@@ -49,7 +49,7 @@ where
     async fn end_request(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         result: &HandlerResult,
         handler_state: HandlerState,
     );
@@ -107,9 +107,9 @@ where
     R: Send + Sync + 'static,
     H: EndpointHandler<HandlerState, T, R> + 'static,
 {
-    let scope = stream.environment().metrics().scope(
+    let scope = stream.runtime_environment().metrics().scope(
         "datasink_endpoint",
-        custom_endpoint_metric_labels(stream.environment(), endpoint)?,
+        custom_endpoint_metric_labels(stream.runtime_environment(), endpoint)?,
     );
     let consumer = Arc::new(CustomEndpointConsumer {
         stream: Arc::downgrade(stream),
@@ -156,7 +156,7 @@ where
         let Some(stream) = self.stream.upgrade() else {
             return;
         };
-        let span = if stream.environment().tracing_enabled() && context.sampling_enabled() {
+        let span = if stream.runtime_environment().tracing_enabled() && context.sampling_enabled() {
             let (stream_name, pipeline_name, component_name) = stream.tracing_labels();
             let span = tracing::info_span!(
                 "local.output",

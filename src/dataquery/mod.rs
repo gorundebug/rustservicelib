@@ -28,10 +28,10 @@ pub struct BeginRequest<HandlerState> {
 
 /// SDK-owned framework access for one Query invocation. Every callback borrows
 /// this context; application request state holds only business/native state.
-/// The typed stream exposes its configuration, environment and logger.
+/// The stream exposes identity and business environment, without configuration getters.
 pub struct StreamContext<'a, R, E>
 where R: Send + Sync + 'static, E: Send + Sync + 'static {
-    pub stream: &'a crate::runtime::stream::Stream<R>,
+    pub stream: &'a dyn crate::runtime::common::Stream,
     collect: &'a Collector<R>,
     errors: &'a Collector<E>,
 }
@@ -91,7 +91,7 @@ where HandlerState: Send + 'static, T: Send + Sync + 'static,
     let consumer = Arc::new(EndpointConsumer {
         stream: Arc::downgrade(stream), handler: Arc::new(handler), operation: Arc::new(operation),
         requests: Arc::new(QueryRequests::default()), state: PhantomData,
-        metrics: metrics::EndpointMetrics::bind(stream.environment(), stream.endpoint_id())?,
+        metrics: metrics::EndpointMetrics::bind(stream.runtime_environment(), stream.endpoint_id())?,
     });
     stream.set_query_consumer(consumer.clone())?;
     Ok(consumer)

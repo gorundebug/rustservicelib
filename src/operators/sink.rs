@@ -1,3 +1,4 @@
+use crate::runtime::common::Stream as _;
 use std::sync::Arc;
 
 use super::error::ErrorStream;
@@ -78,7 +79,7 @@ where
     }
 }
 
-impl<T, E> RuntimeStream for SinkStream<T, E>
+impl<T, E> crate::runtime::common::Stream for SinkStream<T, E>
 where
     T: Send + Sync + 'static,
     E: Send + Sync + 'static,
@@ -91,9 +92,24 @@ where
         self.name.clone()
     }
 
-    fn environment(&self) -> &RuntimeEnvironment {
-        self.error_stream.environment()
+    fn environment(&self) -> &dyn crate::runtime::environment::ServiceEnvironment {
+        self.error_stream.runtime_environment()
     }
+}
+
+impl<T, E> RuntimeStream for SinkStream<T, E>
+where
+    T: Send + Sync + 'static,
+    E: Send + Sync + 'static,
+{
+    fn runtime_environment(&self) -> &RuntimeEnvironment {
+        self.error_stream.runtime_environment()
+    }
+
+
+
+
+
 
     fn tracing_labels(&self) -> (&str, &str, &str) {
         (&self.name, &self.pipeline, &self.component)
@@ -209,7 +225,7 @@ where
     }
 }
 
-impl<T, R, E> RuntimeStream for SinkStreamWithResult<T, R, E>
+impl<T, R, E> crate::runtime::common::Stream for SinkStreamWithResult<T, R, E>
 where
     T: Send + Sync + 'static,
     R: Send + Sync + 'static,
@@ -223,9 +239,25 @@ where
         self.result_stream.name()
     }
 
-    fn environment(&self) -> &RuntimeEnvironment {
-        self.result_stream.environment()
+    fn environment(&self) -> &dyn crate::runtime::environment::ServiceEnvironment {
+        self.result_stream.runtime_environment()
     }
+}
+
+impl<T, R, E> RuntimeStream for SinkStreamWithResult<T, R, E>
+where
+    T: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    E: Send + Sync + 'static,
+{
+    fn runtime_environment(&self) -> &RuntimeEnvironment {
+        self.result_stream.runtime_environment()
+    }
+
+
+
+
+
 
     fn tracing_labels(&self) -> (&str, &str, &str) {
         self.result_stream.tracing_labels()

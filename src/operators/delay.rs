@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use crate::runtime::{
     collector::{Collect, Collector},
-    common::{Consumer, MessageContext, Payload, RuntimeStream},
+    common::{Consumer, MessageContext, Payload},
     config::DelayStreamConfig,
     environment::{RuntimeError, RuntimeResult},
     stream::Stream,
@@ -28,14 +28,14 @@ where
     fn duration(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         value: &T,
     ) -> impl std::future::Future<Output = Duration> + Send;
 
     fn delay_error(
         &self,
         _context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn crate::runtime::common::Stream,
         _value: &T,
         _error: RuntimeError,
         _out: &impl Collect<T>,
@@ -56,7 +56,7 @@ where
     fn duration(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn crate::runtime::common::Stream,
         value: &T,
     ) -> impl std::future::Future<Output = Duration> + Send {
         self.as_ref().duration(context, stream, value)
@@ -65,7 +65,7 @@ where
     fn delay_error(
         &self,
         _context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn crate::runtime::common::Stream,
         _value: &T,
         _error: RuntimeError,
         _out: &impl Collect<T>,

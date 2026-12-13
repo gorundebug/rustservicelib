@@ -1,3 +1,4 @@
+use crate::runtime::common::Stream as _;
 use std::{
     collections::{HashMap, HashSet},
     error::Error,
@@ -119,7 +120,7 @@ impl RdkafkaKafkaDataSink {
                 endpoint.name, endpoint.id_data_connector, connector.id
             )));
         }
-        Self::from_config(stream.environment().clone(), &connector)
+        Self::from_config(stream.runtime_environment().clone(), &connector)
     }
 
     fn get_or_add_endpoint(
@@ -730,14 +731,14 @@ where
     .into_iter()
     .collect();
     let scope = stream
-        .environment()
+        .runtime_environment()
         .metrics()
         .scope("datasink_endpoint", labels);
     let consumer = Arc::new(RdkafkaKafkaEndpointConsumer {
         stream: Arc::downgrade(stream),
         stream_context: SinkStreamContext::new(Arc::downgrade(stream)),
         endpoint_name: endpoint_config.name,
-        tracing_enabled: stream.environment().tracing_enabled(),
+        tracing_enabled: stream.runtime_environment().tracing_enabled(),
         runtime_state,
         topic: endpoint_config.topic,
         handler,
@@ -850,7 +851,7 @@ where
     R: Send + Sync + 'static,
     E: Send + Sync + 'static,
 {
-    let runtime = stream.environment().runtime_config();
+    let runtime = stream.runtime_environment().runtime_config();
     let endpoint = runtime
         .endpoint_by_id(stream.endpoint_id())
         .ok_or_else(|| {
