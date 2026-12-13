@@ -94,8 +94,8 @@ async fn http_handler_panic_propagates_without_becoming_a_response() {
             [],
         )
         .unwrap(),
-    ));
-    let endpoint_config = HttpEndpointConfig {
+    )).expect("valid test configuration");
+    let endpoint_config = HttpEndpointConfig { properties: Default::default(),
         id: 7,
         name: "panic endpoint".to_owned(),
         id_data_connector: 8,
@@ -228,7 +228,7 @@ async fn http_source_correlates_pipeline_result_and_waits_for_done() {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let input = InputStream::new(
         &InputStreamConfig {
             stream: StreamConfig::new(1, "process order"),
@@ -248,7 +248,7 @@ async fn http_source_correlates_pipeline_result_and_waits_for_done() {
         )
         .unwrap();
 
-    let endpoint_config = HttpEndpointConfig {
+    let endpoint_config = HttpEndpointConfig { properties: Default::default(),
         id: 7,
         name: "process order".to_owned(),
         id_data_connector: 8,
@@ -371,8 +371,8 @@ async fn http_trace_records_route_not_private_request_path() {
             [],
         )
         .unwrap(),
-    ));
-    let endpoint_config = HttpEndpointConfig {
+    )).expect("valid test configuration");
+    let endpoint_config = HttpEndpointConfig { properties: Default::default(),
         id: 7,
         name: "notice".to_owned(),
         id_data_connector: 8,

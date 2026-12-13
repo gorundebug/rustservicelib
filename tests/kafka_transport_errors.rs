@@ -82,14 +82,14 @@ async fn kafka_transport_error_preserves_owner_and_recovers_without_fake_message
     let input_config = InputStreamConfig {
         stream: StreamConfig::new(1, "onerror input"), endpoint_id: 2,
     };
-    let connector = KafkaDataConnectorConfig {
+    let connector = KafkaDataConnectorConfig { properties: Default::default(),
         id: 4, name: "onerror kafka".into(), brokers: brokers.clone(),
         version: String::new(), dial_timeout: 1000.0, use_partitioner: false,
         r#async: true, security_protocol: KafkaSecurityProtocol::PLAINTEXT,
         sasl_mechanism: KafkaSaslMechanism::PLAIN,
         username: String::new(), password: String::new(),
     };
-    let endpoint = KafkaEndpointConfig {
+    let endpoint = KafkaEndpointConfig { properties: Default::default(),
         enabled: true, id: 2, name: "onerror topic".into(), id_data_connector: 4,
         tracing_enabled: false, create_topic: false, topic: "onerror".into(),
         partitions: 1, consumer_group: "onerror group".into(), replication_factor: 1,
@@ -97,7 +97,7 @@ async fn kafka_transport_error_preserves_owner_and_recovers_without_fake_message
     environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
         CallSemantics::FunctionCall, [], [input_config.clone().into()], [],
         [connector.into()], [endpoint.into()], [],
-    ).unwrap()));
+    ).unwrap())).expect("valid test configuration");
     let input = InputStream::<u32, u32, String>::new(&input_config, environment);
     let datasource = RdkafkaKafkaDataSource::from_input(&input).unwrap();
     let calls = Arc::new(Calls::default());

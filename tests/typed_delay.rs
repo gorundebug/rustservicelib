@@ -39,14 +39,14 @@ struct FixedDelay {
 }
 
 impl DelayFunction<Item> for FixedDelay {
-    async fn duration(&self, _: MessageContext, _: &dyn RuntimeStream, _: &Item) -> Duration {
+    async fn duration(&self, _: MessageContext, _: &dyn servicelib::runtime::common::Stream, _: &Item) -> Duration {
         self.duration
     }
 
     async fn delay_error(
         &self,
         _: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         _: &Item,
         _: RuntimeError,
         _: &impl Collect<Item>,
@@ -88,7 +88,7 @@ fn streams() -> (RuntimeEnvironment, Stream<Item>, Stream<Item>) {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let root = Stream::new(&root.stream, environment.clone());
     let output = Stream::derived(&delay.stream, environment.clone(), root.get_serde());
     (environment, root, output)

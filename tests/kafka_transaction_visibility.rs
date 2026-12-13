@@ -22,7 +22,7 @@ use servicelib::{
 struct Observe(mpsc::UnboundedSender<String>);
 
 impl MapFunction<String, String> for Observe {
-    async fn map(&self, _context: MessageContext, _stream: &dyn RuntimeStream,
+    async fn map(&self, _context: MessageContext, _stream: &dyn servicelib::runtime::common::Stream,
         value: &String, _out: &impl Collect<String>) {
         self.0.send(value.clone()).unwrap();
     }
@@ -81,18 +81,18 @@ async fn native_endpoint_transaction_visibility() {
         SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos());
     let environment = RuntimeEnvironment::default();
     let input_config = InputStreamConfig { stream: StreamConfig::new(1, "input"), endpoint_id: 2 };
-    let connector = KafkaDataConnectorConfig {
+    let connector = KafkaDataConnectorConfig { properties: Default::default(),
         id: 4, name: "kafka".into(), brokers: brokers.clone(), version: String::new(), dial_timeout: 10_000.0,
         use_partitioner: false, r#async: true, security_protocol: KafkaSecurityProtocol::PLAINTEXT,
         sasl_mechanism: KafkaSaslMechanism::PLAIN, username: String::new(), password: String::new(),
     };
-    let endpoint = KafkaEndpointConfig {
+    let endpoint = KafkaEndpointConfig { properties: Default::default(),
         enabled: true, id: 2, name: "events".into(), id_data_connector: 4, tracing_enabled: false,
         create_topic: true, topic: topic.clone(), partitions: 2, consumer_group: topic.clone(), replication_factor: 1,
     };
     environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
         CallSemantics::FunctionCall, [], [input_config.clone().into()], [],
-        [connector.into()], [endpoint.into()], []).unwrap()));
+        [connector.into()], [endpoint.into()], []).unwrap())).expect("valid test configuration");
     let input = InputStream::<String, String, String>::new(&input_config, environment.clone());
     let (sender, mut values) = mpsc::unbounded_channel();
     let _observation = input.stream().map(&(StreamConfig::new(3, "observed").into()), Observe(sender)).unwrap();

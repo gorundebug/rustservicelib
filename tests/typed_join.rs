@@ -26,7 +26,7 @@ impl JoinFunction<u32, u32, String, (u32, u32)> for Sum {
     async fn join(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         key: u32,
         left: Vec<u32>,
         right: Vec<String>,
@@ -80,7 +80,7 @@ fn environment(join_type: JoinType, ttl: Duration) -> (RuntimeEnvironment, JoinS
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     (environment, join)
 }
 

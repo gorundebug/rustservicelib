@@ -23,7 +23,7 @@ fn source(c:&NatsDataConnectorConfig,e:&NatsEndpointConfig,hold:bool)->(Arc<nats
 }
 fn source_with_environment(c:&NatsDataConnectorConfig,e:&NatsEndpointConfig,hold:bool,env:RuntimeEnvironment)->(Arc<nats::NatsDataSource>,mpsc::Receiver<(ConsumerMessage,MessageContext)>,mpsc::Receiver<bool>){
  let metrics=env.metrics().clone();let input=InputStreamConfig{stream:StreamConfig::new(3,"input"),endpoint_id:2};
- env.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(CallSemantics::FunctionCall,[],[input.clone().into()],[],[c.clone().into()],[e.clone().into()],[]).unwrap()));
+ env.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(CallSemantics::FunctionCall,[],[input.clone().into()],[],[c.clone().into()],[e.clone().into()],[]).unwrap())).expect("valid test configuration");
  let input=servicelib::operators::InputStream::<String,(),String>::new(&input,env.clone());let source=nats::NatsDataSource::from_config(env,c).unwrap();
  let(tx,rx)=mpsc::channel(8);let(etx,erx)=mpsc::channel(8);source.add_endpoint(input,Arc::new(SourceHandler{received:tx,ends:etx,hold,metrics,protocol:if c.jetstream(){"jetstream"}else{"nats"}})).unwrap();(source,rx,erx)
 }
@@ -69,7 +69,7 @@ fn make_sink(c:&NatsDataConnectorConfig,e:&NatsEndpointConfig,asynchronous:bool)
  make_sink_with_environment(c,e,asynchronous,RuntimeEnvironment::default())
 }
 fn make_sink_with_environment(c:&NatsDataConnectorConfig,e:&NatsEndpointConfig,asynchronous:bool,env:RuntimeEnvironment)->(Arc<sink::NatsDataSink>,Arc<impl Consumer<String> + use<>>,mpsc::Receiver<Result<bool,String>>){
- let sc=SinkStreamConfig{stream:StreamConfig::new(4,"sink"),endpoint_id:2};let source=StreamConfig::new(3,"upstream");env.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(CallSemantics::FunctionCall,[],[source.clone().into(),sc.clone().into()],[],[c.clone().into()],[e.clone().into()],[]).unwrap()));
+ let sc=SinkStreamConfig{stream:StreamConfig::new(4,"sink"),endpoint_id:2};let source=StreamConfig::new(3,"upstream");env.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(CallSemantics::FunctionCall,[],[source.clone().into(),sc.clone().into()],[],[c.clone().into()],[e.clone().into()],[]).unwrap())).expect("valid test configuration");
  let stream=Stream::<String>::new(&source,env.clone()).sink_with_result::<bool,String>(&sc).unwrap();let sink=sink::NatsDataSink::from_config(env,c).unwrap();let(tx,rx)=mpsc::channel(8);let consumer=sink::make_nats_endpoint_consumer(&stream,sink.clone(),Arc::new(SinkHandler{results:tx,async_send:asynchronous})).unwrap();
  // Keep stream alive while returned consumer owns only a Weak stream reference.
  struct Owned<C>{consumer:Arc<C>,_stream:Arc<servicelib::operators::SinkStreamWithResult<String,bool,String>>}
@@ -173,7 +173,7 @@ async fn raw_bytes_repeated_headers_and_correlation_survive_concurrent_publicati
   let env = RuntimeEnvironment::default();
   let sc = SinkStreamConfig { stream: StreamConfig::new(4, "sink"), endpoint_id: 2 };
   let upstream = StreamConfig::new(3, "upstream");
-  env.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(CallSemantics::FunctionCall, [], [upstream.clone().into(), sc.clone().into()], [], [c.clone().into()], [e.clone().into()], []).unwrap()));
+  env.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(CallSemantics::FunctionCall, [], [upstream.clone().into(), sc.clone().into()], [], [c.clone().into()], [e.clone().into()], []).unwrap())).expect("valid test configuration");
   let stream = Stream::<Vec<u8>>::new(&upstream, env.clone()).sink_with_result::<bool, String>(&sc).unwrap();
   let sink = sink::NatsDataSink::from_config(env, &c).unwrap();
   let consumer = sink::make_nats_endpoint_consumer(&stream, sink.clone(), Arc::new(RawSinkHandler)).unwrap();

@@ -152,7 +152,7 @@ async fn check_retained_body(fail: bool) {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let source = Stream::new(&source_config, environment.clone());
     let sink = source
         .sink_with_result::<u32, String>(&sink_config)
@@ -169,7 +169,7 @@ async fn check_retained_body(fail: bool) {
     let release = Arc::new(Semaphore::new(0));
     make_endpoint_consumer(
         &sink,
-        HttpEndpointConfig {
+        HttpEndpointConfig { properties: Default::default(),
             id: 3,
             name: "response".into(),
             id_data_connector: 5,
@@ -177,7 +177,7 @@ async fn check_retained_body(fail: bool) {
             http_method_type: HTTPMethodType::GET,
             path: "/response".into(),
         },
-        HttpDataConnectorConfig {
+        HttpDataConnectorConfig { properties: Default::default(),
             id: 5,
             name: "test".into(),
             host: "test".into(),

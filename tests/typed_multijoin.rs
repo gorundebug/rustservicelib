@@ -27,7 +27,7 @@ impl MultiJoinFunction<u32, (u32, u32)> for Combine {
     async fn multi_join(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         key: u32,
         values: JoinValues,
         out: &impl Collect<(u32, u32)>,
@@ -85,7 +85,7 @@ fn environment(ttl: Duration) -> (RuntimeEnvironment, MultiJoinStreamConfig) {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     (environment, config)
 }
 

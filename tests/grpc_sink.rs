@@ -244,14 +244,14 @@ fn make_sink(
                 .into(),
             ],
             [],
-            [GrpcDataConnectorConfig {
+            [GrpcDataConnectorConfig { properties: Default::default(),
                 id: 1,
                 name: "inventory".to_owned(),
                 address: "http://inventory".to_owned(),
                 connections_count: 1,
             }
             .into()],
-            [GrpcEndpointConfig {
+            [GrpcEndpointConfig { properties: Default::default(),
                 id: id + 2,
                 name: "reserve".to_owned(),
                 id_data_connector: 1,
@@ -262,7 +262,7 @@ fn make_sink(
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let source = Stream::new(&StreamConfig::new(id, "source"), environment);
     let sink = source
         .sink_with_result::<u32, String>(&SinkStreamConfig {

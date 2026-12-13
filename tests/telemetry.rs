@@ -102,7 +102,7 @@ impl MapFunction<u32, u32> for ReturningMap {
     async fn map(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         value: &u32,
         out: &impl servicelib::runtime::collector::Collect<u32>,
     ) {
@@ -162,7 +162,7 @@ async fn check_substream_tracing(sampled: bool, enabled: bool) {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let entry = SubStream::<u32, u32>::new(&entry_config, environment.clone());
     let result = entry
         .stream()
@@ -237,7 +237,7 @@ impl MapFunction<u32, u32> for LoggingMap {
     async fn map(
         &self,
         _context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         value: &u32,
         _out: &impl servicelib::runtime::collector::Collect<u32>,
     ) {

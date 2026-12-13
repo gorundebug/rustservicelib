@@ -121,7 +121,7 @@ fn fixture() -> (Arc<AxumDataSource>, axum::Router, Stream<u32>, Arc<Probe>) {
         stream: StreamConfig::new(1, "input"),
         endpoint_id: 4,
     };
-    let endpoint_config = HttpEndpointConfig {
+    let endpoint_config = HttpEndpointConfig { properties: Default::default(),
         id: 4,
         name: "request".into(),
         id_data_connector: 10,
@@ -129,7 +129,7 @@ fn fixture() -> (Arc<AxumDataSource>, axum::Router, Stream<u32>, Arc<Probe>) {
         http_method_type: HTTPMethodType::POST,
         path: "/request".into(),
     };
-    let connector_config = HttpDataConnectorConfig {
+    let connector_config = HttpDataConnectorConfig { properties: Default::default(),
         id: 10,
         name: "http".into(),
         host: "127.0.0.1".into(),
@@ -148,7 +148,7 @@ fn fixture() -> (Arc<AxumDataSource>, axum::Router, Stream<u32>, Arc<Probe>) {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let source = AxumDataSource::new(environment.clone(), &connector_config);
     let input = InputStream::<u32, u32, String>::new(&input_config, environment.clone());
     let results = Stream::new(&StreamConfig::new(2, "results"), environment);

@@ -44,7 +44,7 @@ fn app(timeout: i32, http_port: u16) -> (ServiceApp, Arc<Sink>) {
     let environment = RuntimeEnvironment::default();
     environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
         CallSemantics::FunctionCall, [config.clone()], [], [], [], [], [],
-    ).unwrap()));
+    ).unwrap())).expect("valid test configuration");
     let mut app = ServiceApp::new(environment, config).unwrap();
     let sink = Arc::new(Sink(AtomicUsize::new(0)));
     app.register_data_sink(Arc::clone(&sink)).unwrap();

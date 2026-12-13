@@ -35,7 +35,7 @@ fn runtime(enabled: bool, schedule: &str) -> (RuntimeEnvironment, InputStream<St
         schedule,
         false,
         input_config.clone(),
-    )));
+    ))).expect("valid test configuration");
     let input = InputStream::new(&input_config, environment.clone());
     (environment, input)
 }
@@ -51,12 +51,12 @@ fn runtime_config(
         [],
         [input_config.into()],
         [],
-        [CronDataConnectorConfig {
+        [CronDataConnectorConfig { properties: Default::default(),
             id: 4,
             name: "local scheduler".to_owned(),
         }
         .into()],
-        [CronEndpointConfig {
+        [CronEndpointConfig { properties: Default::default(),
             id: 2,
             name: "every second".to_owned(),
             id_data_connector: 4,
@@ -103,7 +103,6 @@ impl ScheduleEndpointFunction<u8, String, (), String> for ObserveLifecycle {
         &self, context: MessageContext, stream: StreamContext<String, (), String>,
     ) -> HandlerResult<(MessageContext, u8)> {
         assert_eq!(stream.stream().name(), "scheduled input");
-        let _config = stream.stream().config();
         Ok((context, 42))
     }
 
@@ -219,7 +218,6 @@ impl ScheduleEndpointFunction<(), String, (), String> for CaptureInterval {
     async fn begin_request(&self, context: MessageContext, stream: StreamContext<String, (), String>)
         -> HandlerResult<(MessageContext, ())> {
         assert_eq!(stream.stream().name(), "scheduled input");
-        let _config = stream.stream().config();
         Ok((context, ()))
     }
 
@@ -403,7 +401,7 @@ fn endpoint_tracing_policy_is_read_from_each_published_runtime_config() {
     assert!(!disabled.sampling_enabled());
 
     let enabled = runtime_config(true, "* * * * * *", true, input_config);
-    environment.publish_runtime_config(Arc::new(enabled));
+    environment.publish_runtime_config(Arc::new(enabled)).expect("valid test configuration");
 
     let reloaded =
         servicelib::runtime::datasource::apply_endpoint_tracing(original.clone(), &environment, 2);

@@ -12,6 +12,8 @@ pub struct PostgreSQLSQLxDataConnectorConfig {
     pub connect_timeout_ms: u64,
     #[serde(default)]
     pub operation_timeout_ms: u64,
+    #[serde(default, flatten)]
+    pub properties: super::Properties,
 }
 
 impl std::fmt::Debug for PostgreSQLSQLxDataConnectorConfig {
@@ -43,6 +45,8 @@ pub struct QueryEndpointConfig {
     pub query_operation: PostgreSQLQueryOperation,
     #[serde(default)]
     pub sql_file: Option<String>,
+    #[serde(default, flatten)]
+    pub properties: super::Properties,
 }
 
 impl PostgreSQLSQLxDataConnectorConfig {
@@ -77,6 +81,8 @@ pub struct S3AWSDataConnectorConfig {
     pub force_path_style: bool,
     pub connect_timeout_ms: u64,
     pub operation_timeout_ms: u64,
+    #[serde(default, flatten)]
+    pub properties: super::Properties,
 }
 impl std::fmt::Debug for S3AWSDataConnectorConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -121,6 +127,8 @@ pub struct S3QueryEndpointConfig {
     pub tracing_enabled: bool,
     pub query_operation: S3QueryOperation,
     pub bucket: String,
+    #[serde(default, flatten)]
+    pub properties: super::Properties,
 }
 impl S3QueryEndpointConfig {
     pub fn validate(&self) -> crate::runtime::environment::RuntimeResult<()> {
@@ -137,7 +145,7 @@ mod postgres_tests {
 
     #[test]
     fn zero_timeouts_are_valid_but_values_outside_model_range_are_rejected() {
-        let mut config = PostgreSQLSQLxDataConnectorConfig {
+        let mut config = PostgreSQLSQLxDataConnectorConfig { properties: Default::default(),
             id: 1, name: "database".into(), connection_string: "postgres://localhost/test".into(),
             connections_count: 1, connect_timeout_ms: 0, operation_timeout_ms: 0,
         };
@@ -156,7 +164,7 @@ mod s3_tests {
     use crate::runtime::config::{RuntimeDataConnectorConfig, RuntimeEndpointConfig};
 
     fn connector() -> S3AWSDataConnectorConfig {
-        S3AWSDataConnectorConfig {
+        S3AWSDataConnectorConfig { properties: Default::default(),
             id: 7, name: "objects".into(), region: "us-east-1".into(),
             address: Some("http://localhost:9000".into()), force_path_style: true,
             connect_timeout_ms: 1000, operation_timeout_ms: 5000,
@@ -202,7 +210,7 @@ mod s3_tests {
         for operation in [S3QueryOperation::GetObject, S3QueryOperation::HeadObject,
             S3QueryOperation::ListObjects, S3QueryOperation::PutObject,
             S3QueryOperation::DeleteObject] {
-            let mut config = S3QueryEndpointConfig {
+            let mut config = S3QueryEndpointConfig { properties: Default::default(),
                 id: 8, name: "query".into(), id_data_connector: 7, enabled: true,
                 tracing_enabled: false, query_operation: operation, bucket: "objects".into(),
             };
@@ -219,4 +227,20 @@ mod s3_tests {
         }
         assert!(serde_json::from_str::<S3QueryOperation>("\"Rows\"").is_err());
     }
+}
+
+impl PostgreSQLSQLxDataConnectorConfig {
+    pub fn set_properties_from(&mut self, values: &super::Properties) { self.properties = values.excluding(&["connectTimeoutMs", "connect_timeout_ms", "connectionString", "connection_string", "connectionsCount", "connections_count", "id", "name", "operationTimeoutMs", "operation_timeout_ms"]); }
+}
+
+impl QueryEndpointConfig {
+    pub fn set_properties_from(&mut self, values: &super::Properties) { self.properties = values.excluding(&["enabled", "id", "idDataConnector", "id_data_connector", "name", "queryOperation", "query_operation", "sqlFile", "sql_file", "tracingEnabled", "tracing_enabled"]); }
+}
+
+impl S3AWSDataConnectorConfig {
+    pub fn set_properties_from(&mut self, values: &super::Properties) { self.properties = values.excluding(&["address", "connectTimeoutMs", "connect_timeout_ms", "forcePathStyle", "force_path_style", "id", "name", "operationTimeoutMs", "operation_timeout_ms", "region"]); }
+}
+
+impl S3QueryEndpointConfig {
+    pub fn set_properties_from(&mut self, values: &super::Properties) { self.properties = values.excluding(&["bucket", "enabled", "id", "idDataConnector", "id_data_connector", "name", "queryOperation", "query_operation", "tracingEnabled", "tracing_enabled"]); }
 }

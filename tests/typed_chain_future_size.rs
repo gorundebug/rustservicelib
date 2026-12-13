@@ -67,7 +67,7 @@ async fn static_chain_depth_does_not_expand_the_callers_future_or_spawn_tasks() 
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let streams: Vec<_> = configs[..33]
         .iter()
         .map(|config| Stream::<u64>::new(config, environment.clone()))

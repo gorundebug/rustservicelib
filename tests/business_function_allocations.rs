@@ -93,7 +93,7 @@ impl MapFunction<u64, u64> for PureMap {
     async fn map(
         &self,
         _context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         _value: &u64,
         _out: &impl servicelib::runtime::collector::Collect<u64>,
     ) {
@@ -108,7 +108,7 @@ impl MapFunction<u64, u64> for AllocationProbe {
     async fn map(
         &self,
         context: MessageContext,
-        stream: &dyn RuntimeStream,
+        stream: &dyn servicelib::runtime::common::Stream,
         value: &u64,
         out: &impl servicelib::runtime::collector::Collect<u64>,
     ) {
@@ -145,7 +145,7 @@ async fn concrete_and_shared_business_futures_do_not_allocate() {
             ],
         })
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let stream = Stream::<u64>::new(&config, environment.clone());
     let measured = Arc::new(AtomicBool::new(false));
     let _output = stream

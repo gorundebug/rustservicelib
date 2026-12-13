@@ -140,14 +140,14 @@ fn make_input(
             [],
             [input_config.clone().into()],
             [],
-            [GrpcDataConnectorConfig {
+            [GrpcDataConnectorConfig { properties: Default::default(),
                 id: id + 10,
                 name: "orders".to_owned(),
                 address: "http://orders".to_owned(),
                 connections_count: 1,
             }
             .into()],
-            [GrpcEndpointConfig {
+            [GrpcEndpointConfig { properties: Default::default(),
                 id: id + 1,
                 name: "process".to_owned(),
                 id_data_connector: id + 10,
@@ -158,7 +158,7 @@ fn make_input(
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let input = InputStream::new(&input_config, environment.clone());
     let results = Stream::new(&StreamConfig::new(id + 2, "results"), environment);
     input.set_source(&results).unwrap();

@@ -41,14 +41,14 @@ fn pool_environment(pools: &[(&str, usize)]) -> RuntimeEnvironment {
     let config = PoolTestConfig {
         pools: pools
             .iter()
-            .map(|(name, executors_count)| PoolConfig {
+            .map(|(name, executors_count)| PoolConfig { properties: Default::default(),
                 name: (*name).to_owned(),
                 executors_count: *executors_count,
                 queue_capacity: 0,
             })
             .collect(),
     };
-    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&config).unwrap()));
+    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&config).unwrap())).expect("valid test configuration");
     environment.for_service(1)
 }
 
@@ -342,13 +342,13 @@ async fn task_pool_resizes_from_the_published_runtime_config() {
     assert!(starts.try_recv().is_err());
 
     let resized = PoolTestConfig {
-        pools: vec![PoolConfig {
+        pools: vec![PoolConfig { properties: Default::default(),
             name: "resize".to_owned(),
             executors_count: 2,
             queue_capacity: 0,
         }],
     };
-    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&resized).unwrap()));
+    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&resized).unwrap())).expect("valid test configuration");
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(1), starts.recv())
             .await
@@ -1087,13 +1087,13 @@ async fn fifo_downsize_waits_for_busy_workers_without_starting_extra_callbacks()
     let second = starts.recv().await.unwrap();
     assert_ne!(first, second);
     let config = PoolTestConfig {
-        pools: vec![PoolConfig {
+        pools: vec![PoolConfig { properties: Default::default(),
             name: "shrink".to_owned(),
             executors_count: 1,
             queue_capacity: 0,
         }],
     };
-    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&config).unwrap()));
+    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&config).unwrap())).expect("valid test configuration");
     let _ = releases.remove(0).send(());
     let extra_started = tokio::time::timeout(Duration::from_millis(10), starts.recv())
         .await
@@ -1134,13 +1134,13 @@ async fn priority_downsize_waits_for_busy_workers_without_starting_extra_callbac
     let second = starts.recv().await.unwrap();
     assert_ne!(first, second);
     let config = PoolTestConfig {
-        pools: vec![PoolConfig {
+        pools: vec![PoolConfig { properties: Default::default(),
             name: "shrink".to_owned(),
             executors_count: 1,
             queue_capacity: 0,
         }],
     };
-    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&config).unwrap()));
+    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&config).unwrap())).expect("valid test configuration");
     let _ = releases.remove(0).send(());
     let extra_started = tokio::time::timeout(Duration::from_millis(10), starts.recv())
         .await

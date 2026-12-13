@@ -58,7 +58,7 @@ fn environment() -> RuntimeEnvironment {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     environment
 }
 

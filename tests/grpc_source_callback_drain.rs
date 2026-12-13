@@ -153,14 +153,14 @@ fn fixture(mode: GrpcMethodType) -> (Invoke, Stream<u32>, Arc<Probe>) {
             [],
             [config.clone().into()],
             [],
-            [GrpcDataConnectorConfig {
+            [GrpcDataConnectorConfig { properties: Default::default(),
                 id: 10,
                 name: "grpc".into(),
                 address: "http://localhost".into(),
                 connections_count: 1,
             }
             .into()],
-            [GrpcEndpointConfig {
+            [GrpcEndpointConfig { properties: Default::default(),
                 id: 4,
                 name: "request".into(),
                 id_data_connector: 10,
@@ -171,7 +171,7 @@ fn fixture(mode: GrpcMethodType) -> (Invoke, Stream<u32>, Arc<Probe>) {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let input = InputStream::<u32, u32, String>::new(&config, environment.clone());
     let results = Stream::new(&StreamConfig::new(2, "results"), environment);
     input.set_source(&results).unwrap();

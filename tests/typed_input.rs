@@ -23,7 +23,7 @@ impl MapFunction<u32, u32> for Echo {
     async fn map(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         value: &u32,
         out: &impl Collect<u32>,
     ) {
@@ -68,7 +68,7 @@ fn graph() -> (
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let input = InputStream::new(&input_config, environment.clone());
     let output = Stream::new(&output_config, environment.clone());
     let result = input.set_source_typed(&output).unwrap();

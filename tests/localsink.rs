@@ -34,7 +34,7 @@ impl EndpointHandler<String, i32, String> for Handler {
     async fn begin_request(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
     ) -> Result<(MessageContext, String), Box<dyn std::error::Error + Send + Sync>> {
         self.events.0.lock().unwrap().push("begin".to_owned());
         Ok((context, "state".to_owned()))
@@ -43,7 +43,7 @@ impl EndpointHandler<String, i32, String> for Handler {
     async fn consume_message(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         handler_state: &mut String,
         value: Payload<i32>,
         result_stream: &Stream<String>,
@@ -60,7 +60,7 @@ impl EndpointHandler<String, i32, String> for Handler {
     async fn end_request(
         &self,
         _context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         result: &HandlerResult,
         handler_state: String,
     ) {
@@ -93,7 +93,7 @@ impl Consumer<String> for Capture {
 }
 
 async fn run_custom_sink(environment: RuntimeEnvironment, context: MessageContext) {
-    let endpoint_config = CustomEndpointConfig {
+    let endpoint_config = CustomEndpointConfig { properties: Default::default(),
         enabled: true,
         id: 10,
         name: "Custom endpoint".to_owned(),
@@ -106,7 +106,7 @@ async fn run_custom_sink(environment: RuntimeEnvironment, context: MessageContex
             [],
             [],
             [],
-            [CustomDataConnectorConfig {
+            [CustomDataConnectorConfig { properties: Default::default(),
                 id: 20,
                 name: "Custom connector".to_owned(),
             }
@@ -115,7 +115,7 @@ async fn run_custom_sink(environment: RuntimeEnvironment, context: MessageContex
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let source = Stream::new(&StreamConfig::new(1, "Output"), environment.clone());
     let sink = source
         .sink::<String>(&SinkStreamConfig {

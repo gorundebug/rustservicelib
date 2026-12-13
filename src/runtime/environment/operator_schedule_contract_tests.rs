@@ -11,7 +11,7 @@ use crate::{
     MessageContext, Payload,
     operators::DelayFunction,
     runtime::{
-        common::{Consumer, RuntimeStream},
+        common::Consumer,
         config::{
             CallSemantics, Config, LinkConfig, RuntimeConfig, RuntimeStreamConfig, StreamConfig,
         },
@@ -48,7 +48,7 @@ fn environment(middle: RuntimeStreamConfig, links: Vec<LinkConfig>) -> RuntimeEn
         links,
     };
     let environment = RuntimeEnvironment::new(CallSemantics::FunctionCall);
-    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&model).unwrap()));
+    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&model).unwrap())).expect("valid test configuration");
     environment
 }
 
@@ -90,13 +90,13 @@ async fn split_dispatches_parallel_branch_before_awaiting_direct_branch() {
     let environment = environment(
         RuntimeStreamConfig::Split(StreamConfig::new(2, "Split").into()),
         vec![
-            LinkConfig {
+            LinkConfig { properties: Default::default(),
                 from: 2,
                 to: 3,
                 call_semantics: CallSemantics::FunctionCall,
                 r#async: false,
             },
-            LinkConfig {
+            LinkConfig { properties: Default::default(),
                 from: 2,
                 to: 4,
                 call_semantics: CallSemantics::ParallelCall,

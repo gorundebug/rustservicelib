@@ -181,6 +181,17 @@ impl TonicDataSink {
         Ok(channels[index].clone())
     }
 
+    /// Pure validation before the service-wide listener verification barrier.
+    pub fn validate_reload(&self, snapshot: &crate::runtime::config::RuntimeConfig, address: &str) -> RuntimeResult<()> {
+        Self::endpoint(address)?;
+        let connector = snapshot.data_connector_by_id(self.id).ok_or_else(||
+            RuntimeError::InvalidConfiguration(format!("gRPC connector {} missing", self.id)))?;
+        match connector.as_ref() {
+            RuntimeDataConnectorConfig::Grpc(config) => Self::validate_config(config).map(|_| ()),
+            _ => Err(RuntimeError::InvalidConfiguration("gRPC connector changed type".into())),
+        }
+    }
+
     pub fn reload_address(&self, address: String) -> RuntimeResult<()> {
         let endpoint = Self::endpoint(&address)?;
         let config = self.connector_config()?;
@@ -264,7 +275,7 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     fn config(connections_count: usize) -> GrpcDataConnectorConfig {
-        GrpcDataConnectorConfig {
+        GrpcDataConnectorConfig { properties: Default::default(),
             id: 1,
             name: "inventory".to_owned(),
             address: "http://127.0.0.1:9202".to_owned(),
@@ -332,10 +343,17 @@ mod tests {
                 [],
             )
             .unwrap(),
-        ));
-        let sink = TonicDataSink::from_config(environment, &config).unwrap();
+        )).expect("valid test configuration");
+        let sink = TonicDataSink::from_config(environment.clone(), &config).unwrap();
         sink.start(MessageContext::new()).await.unwrap();
         assert_eq!(sink.channels.read().unwrap().len(), 3);
+        // Validation must reject bad candidates without changing live channels.
+        let snapshot = environment.runtime_config();
+        assert!(sink.validate_reload(&snapshot, "dns:///").is_err());
+        assert!(sink.validate_reload(&RuntimeConfig::default(), &config.address).is_err());
+        sink.validate_reload(&snapshot, "dns:///replacement.invalid:9203").unwrap();
+        assert_eq!(sink.channels.read().unwrap().len(), 3);
+        assert!(Arc::ptr_eq(&snapshot, &environment.runtime_config()));
         sink.reload_address("dns:///replacement.invalid:9203".to_owned())
             .unwrap();
         assert_eq!(sink.channels.read().unwrap().len(), 3);

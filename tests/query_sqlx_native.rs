@@ -202,7 +202,7 @@ async fn native_connector_tls_verification() {
     assert!(dsn.contains("sslrootcert=/fixtures/ca.pem"));
     for trusted in [false, true] {
         let address = if trusted { dsn.clone() } else { dsn.replace("sslrootcert=/fixtures/ca.pem", "sslrootcert=/fixtures/untrusted-ca.pem") };
-        let connector = postgresqlsqlx::Connector::new(&PostgreSQLSQLxDataConnectorConfig {
+        let connector = postgresqlsqlx::Connector::new(&PostgreSQLSQLxDataConnectorConfig { properties: Default::default(),
             id: 1, name: "tls".into(), connection_string: address, connections_count: 1,
             connect_timeout_ms: 2000, operation_timeout_ms: 3000,
         }).unwrap();

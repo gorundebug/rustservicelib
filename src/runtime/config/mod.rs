@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+pub mod properties;
+pub use properties::{Properties, PropertyValue, PropertyError};
 
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +63,8 @@ pub struct ServiceConfig {
     pub log_level: api::LogLevel,
     pub environment: String,
     pub shutdown_timeout: i64,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -71,6 +74,8 @@ pub struct PoolConfig {
     pub executors_count: usize,
     #[serde(default)]
     pub queue_capacity: usize,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 impl Default for ServiceConfig {
@@ -96,6 +101,7 @@ impl Default for ServiceConfig {
             log_level: api::LogLevel::Undefined,
             environment: String::new(),
             shutdown_timeout: 30_000,
+            properties: Properties::default(),
         }
     }
 }
@@ -106,7 +112,7 @@ pub struct ModuleConfig {
     pub name: String,
     pub path: String,
     #[serde(default, flatten)]
-    pub properties: HashMap<String, serde_json::Value>,
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -135,7 +141,7 @@ pub struct TypeConfig {
     #[serde(default)]
     pub use_alias: bool,
     #[serde(default, flatten)]
-    pub properties: HashMap<String, serde_json::Value>,
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -146,6 +152,8 @@ pub struct HttpDataConnectorConfig {
     pub port: u16,
     pub address: String,
     pub use_dedicated_listener: bool,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -157,6 +165,8 @@ pub struct HttpEndpointConfig {
     pub tracing_enabled: bool,
     pub http_method_type: api::HTTPMethodType,
     pub path: String,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -166,6 +176,8 @@ pub struct GrpcDataConnectorConfig {
     pub address: String,
     #[serde(default = "default_connections_count")]
     pub connections_count: usize,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 fn default_connections_count() -> usize {
@@ -180,6 +192,8 @@ pub struct GrpcEndpointConfig {
     #[serde(default)]
     pub tracing_enabled: bool,
     pub grpc_method_type: api::GrpcMethodType,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -200,6 +214,8 @@ pub struct KafkaDataConnectorConfig {
     pub username: String,
     #[serde(default)]
     pub password: String,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 fn default_kafka_security_protocol() -> api::KafkaSecurityProtocol {
@@ -225,6 +241,8 @@ pub struct KafkaEndpointConfig {
     pub partitions: i32,
     pub consumer_group: String,
     pub replication_factor: i32,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -232,6 +250,8 @@ pub struct KafkaEndpointConfig {
 pub struct CronDataConnectorConfig {
     pub id: i32,
     pub name: String,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -243,6 +263,8 @@ pub struct TemporalDataConnectorConfig {
     pub namespace: String,
     #[serde(default)]
     pub identity: String,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -262,6 +284,8 @@ pub struct CronEndpointConfig {
     pub overlap_policy: api::ScheduleOverlapPolicy,
     #[serde(default = "default_missed_run_policy")]
     pub missed_run_policy: api::ScheduleMissedRunPolicy,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -295,6 +319,8 @@ pub struct TemporalEndpointConfig {
     pub max_concurrent_activities: usize,
     #[serde(default)]
     pub max_concurrent_workflow_tasks: usize,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 fn default_schedule_timezone() -> String {
@@ -313,6 +339,8 @@ fn default_missed_run_policy() -> api::ScheduleMissedRunPolicy {
 pub struct CustomDataConnectorConfig {
     pub id: i32,
     pub name: String,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -324,6 +352,8 @@ pub struct CustomEndpointConfig {
     pub id_data_connector: i32,
     #[serde(default)]
     pub tracing_enabled: bool,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -340,6 +370,33 @@ pub enum RuntimeDataConnectorConfig {
 }
 
 impl RuntimeDataConnectorConfig {
+    pub fn properties(&self) -> &Properties {
+        match self {
+            Self::Http(config) => &config.properties,
+            Self::Grpc(config) => &config.properties,
+            Self::Kafka(config) => &config.properties,
+            Self::Nats(config) => &config.properties,
+            Self::Cron(config) => &config.properties,
+            Self::Temporal(config) => &config.properties,
+            Self::Custom(config) => &config.properties,
+            Self::PostgreSQLSQLx(config) => &config.properties,
+            Self::S3AWS(config) => &config.properties,
+        }
+    }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        match self {
+            Self::Http(config) => config.set_properties_from(values),
+            Self::Grpc(config) => config.set_properties_from(values),
+            Self::Kafka(config) => config.set_properties_from(values),
+            Self::Nats(config) => config.set_properties_from(values),
+            Self::Cron(config) => config.set_properties_from(values),
+            Self::Temporal(config) => config.set_properties_from(values),
+            Self::Custom(config) => config.set_properties_from(values),
+            Self::PostgreSQLSQLx(config) => config.set_properties_from(values),
+            Self::S3AWS(config) => config.set_properties_from(values),
+        }
+    }
+
     pub fn id(&self) -> i32 {
         match self {
             Self::Http(config) => config.id,
@@ -397,6 +454,33 @@ pub enum RuntimeEndpointConfig {
 }
 
 impl RuntimeEndpointConfig {
+    pub fn properties(&self) -> &Properties {
+        match self {
+            Self::Http(config) => &config.properties,
+            Self::Grpc(config) => &config.properties,
+            Self::Kafka(config) => &config.properties,
+            Self::Nats(config) => &config.properties,
+            Self::Cron(config) => &config.properties,
+            Self::Temporal(config) => &config.properties,
+            Self::Custom(config) => &config.properties,
+            Self::Query(config) => &config.properties,
+            Self::S3Query(config) => &config.properties,
+        }
+    }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        match self {
+            Self::Http(config) => config.set_properties_from(values),
+            Self::Grpc(config) => config.set_properties_from(values),
+            Self::Kafka(config) => config.set_properties_from(values),
+            Self::Nats(config) => config.set_properties_from(values),
+            Self::Cron(config) => config.set_properties_from(values),
+            Self::Temporal(config) => config.set_properties_from(values),
+            Self::Custom(config) => config.set_properties_from(values),
+            Self::Query(config) => config.set_properties_from(values),
+            Self::S3Query(config) => config.set_properties_from(values),
+        }
+    }
+
     pub fn id(&self) -> i32 {
         match self {
             Self::Http(config) => config.id,
@@ -567,6 +651,8 @@ pub struct LinkConfig {
     pub call_semantics: CallSemantics,
     #[serde(default)]
     pub r#async: bool,
+    #[serde(default, flatten)]
+    pub properties: Properties,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -592,7 +678,7 @@ pub struct StreamConfig {
     #[serde(default)]
     pub y_pos: f64,
     #[serde(default, flatten)]
-    pub properties: HashMap<String, serde_json::Value>,
+    pub properties: Properties,
 }
 
 impl StreamConfig {
@@ -609,16 +695,8 @@ impl StreamConfig {
             key_type: None,
             x_pos: 0.0,
             y_pos: 0.0,
-            properties: HashMap::new(),
+            properties: Properties::default(),
         }
-    }
-
-    pub fn property(&self, name: &str) -> Option<&serde_json::Value> {
-        self.properties.get(name)
-    }
-
-    pub fn property_bool(&self, name: &str) -> Option<bool> {
-        self.property(name).and_then(serde_json::Value::as_bool)
     }
 
     #[allow(
@@ -927,4 +1005,76 @@ impl From<S3AWSDataConnectorConfig> for RuntimeDataConnectorConfig {
 }
 impl From<S3QueryEndpointConfig> for RuntimeEndpointConfig {
     fn from(config: S3QueryEndpointConfig) -> Self { Self::S3Query(config) }
+}
+
+impl ServiceConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["color", "defaultCallSemantics", "defaultGrpcTimeout", "default_call_semantics", "default_grpc_timeout", "environment", "grpcHost", "grpcPort", "grpc_host", "grpc_port", "httpHost", "httpPort", "http_host", "http_port", "id", "kubernetesWorkloadType", "kubernetes_workload_type", "livenessHandler", "liveness_handler", "logLevel", "log_level", "metricsHandler", "metrics_handler", "modulePath", "module_path", "name", "programmingLanguage", "programming_language", "readinessHandler", "readiness_handler", "shutdownTimeout", "shutdown_timeout", "startupHandler", "startup_handler", "statusHandler", "status_handler"]); }
+}
+
+impl PoolConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["executorsCount", "executors_count", "name", "queueCapacity", "queue_capacity"]); }
+}
+
+impl ModuleConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["name", "path"]); }
+}
+
+impl TypeConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["dataType", "data_type", "definitionFormat", "definition_format", "keyType", "key_type", "module", "name", "package", "publicType", "public_type", "transferByValue", "transfer_by_value", "type", "typeDefinition", "typeImport", "type_definition", "type_import", "useAlias", "use_alias", "valueType", "value_type"]); }
+}
+
+impl HttpDataConnectorConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["address", "host", "id", "name", "port", "useDedicatedListener", "use_dedicated_listener"]); }
+}
+
+impl HttpEndpointConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["httpMethodType", "http_method_type", "id", "idDataConnector", "id_data_connector", "name", "path", "tracingEnabled", "tracing_enabled"]); }
+}
+
+impl GrpcDataConnectorConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["address", "connectionsCount", "connections_count", "id", "name"]); }
+}
+
+impl GrpcEndpointConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["grpcMethodType", "grpc_method_type", "id", "idDataConnector", "id_data_connector", "name", "tracingEnabled", "tracing_enabled"]); }
+}
+
+impl KafkaDataConnectorConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["async", "brokers", "dialTimeout", "dial_timeout", "id", "name", "password", "saslMechanism", "sasl_mechanism", "securityProtocol", "security_protocol", "usePartitioner", "use_partitioner", "username", "version"]); }
+}
+
+impl KafkaEndpointConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["consumerGroup", "consumer_group", "createTopic", "create_topic", "enabled", "id", "idDataConnector", "id_data_connector", "name", "partitions", "replicationFactor", "replication_factor", "topic", "tracingEnabled", "tracing_enabled"]); }
+}
+
+impl CronDataConnectorConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["id", "name"]); }
+}
+
+impl TemporalDataConnectorConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["address", "id", "identity", "name", "namespace"]); }
+}
+
+impl CronEndpointConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["enabled", "id", "idDataConnector", "id_data_connector", "missedRunPolicy", "missed_run_policy", "name", "overlapPolicy", "overlap_policy", "schedule", "timezone", "tracingEnabled", "tracing_enabled"]); }
+}
+
+impl TemporalEndpointConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["activityHeartbeatTimeout", "activityStartToCloseTimeout", "activity_heartbeat_timeout", "activity_start_to_close_timeout", "enabled", "id", "idDataConnector", "id_data_connector", "maxConcurrentActivities", "maxConcurrentWorkflowTasks", "max_concurrent_activities", "max_concurrent_workflow_tasks", "maximumAttempts", "maximum_attempts", "missedRunPolicy", "missed_run_policy", "name", "overlapPolicy", "overlap_policy", "schedule", "scheduleId", "schedule_id", "taskQueue", "task_queue", "timezone", "tracingEnabled", "tracing_enabled", "workflowExecutionTimeout", "workflow_execution_timeout"]); }
+}
+
+impl CustomDataConnectorConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["id", "name"]); }
+}
+
+impl CustomEndpointConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["enabled", "id", "idDataConnector", "id_data_connector", "name", "tracingEnabled", "tracing_enabled"]); }
+}
+
+impl LinkConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["async", "callSemantics", "call_semantics", "from", "to"]); }
+}
+
+impl StreamConfig {
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["component", "id", "idService", "idSource", "idSources", "id_service", "id_source", "id_sources", "keyType", "key_type", "name", "pipeline", "valueType", "value_type", "xPos", "x_pos", "yPos", "y_pos"]); }
 }

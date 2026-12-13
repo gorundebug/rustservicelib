@@ -69,12 +69,12 @@ async fn probe(brokers: &str, suffix: &str, mode: &str) -> ProbeResult {
     let group = format!("ctx-lifecycle-group-{suffix}-{mode}");
     let environment = RuntimeEnvironment::default();
     let input_config = InputStreamConfig { stream: StreamConfig::new(1, "input"), endpoint_id: 2 };
-    let endpoint_config = KafkaEndpointConfig {
+    let endpoint_config = KafkaEndpointConfig { properties: Default::default(),
         enabled: true, id: 2, name: topic.clone(), id_data_connector: 4,
         tracing_enabled: false, create_topic: true, topic: topic.clone(),
         partitions: 1, consumer_group: group.clone(), replication_factor: 1,
     };
-    let connector_config = KafkaDataConnectorConfig {
+    let connector_config = KafkaDataConnectorConfig { properties: Default::default(),
         id: 4, name: "live-kafka".into(), brokers: brokers.into(), version: String::new(),
         dial_timeout: 5000.0, use_partitioner: false, r#async: true,
         security_protocol: KafkaSecurityProtocol::PLAINTEXT, sasl_mechanism: KafkaSaslMechanism::PLAIN,

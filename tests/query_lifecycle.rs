@@ -87,18 +87,18 @@ async fn disabled_query_does_not_invoke_handler_and_reload_enables_it() {
     }
     fn configuration(enabled: bool) -> RuntimeConfig {
         RuntimeConfig::from_parts(CallSemantics::FunctionCall, [], [], [],
-            [RuntimeDataConnectorConfig::PostgreSQLSQLx(PostgreSQLSQLxDataConnectorConfig {
+            [RuntimeDataConnectorConfig::PostgreSQLSQLx(PostgreSQLSQLxDataConnectorConfig { properties: Default::default(),
                 id: 1, name: "database".into(), connection_string: "postgres://localhost/test".into(),
                 connections_count: 1, connect_timeout_ms: 1000, operation_timeout_ms: 0,
             })],
-            [RuntimeEndpointConfig::Query(QueryEndpointConfig {
+            [RuntimeEndpointConfig::Query(QueryEndpointConfig { properties: Default::default(),
                 id: 2, name: "rows".into(), id_data_connector: 1, enabled,
                 tracing_enabled: false, query_operation: PostgreSQLQueryOperation::Rows,
                 sql_file: None,
             })], []).unwrap()
     }
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(configuration(false)));
+    environment.publish_runtime_config(Arc::new(configuration(false))).expect("valid test configuration");
     let stream = QueryStream::<(), (), ()>::new(&QueryStreamConfig {
         stream: StreamConfig::new(3, "query"), endpoint_id: 2,
     }, environment.clone()).unwrap();
@@ -106,7 +106,7 @@ async fn disabled_query_does_not_invoke_handler_and_reload_enables_it() {
     stream.set_query_consumer(Arc::new(Counter(Arc::clone(&calls)))).unwrap();
     stream.consume(MessageContext::new(), Payload::Owned(())).await;
     assert_eq!(calls.load(Ordering::SeqCst), 0);
-    environment.publish_runtime_config(Arc::new(configuration(true)));
+    environment.publish_runtime_config(Arc::new(configuration(true))).expect("valid test configuration");
     stream.consume(MessageContext::new(), Payload::Owned(())).await;
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
@@ -150,14 +150,14 @@ async fn endpoint_metrics_include_completion_and_release_after_end() {
         let environment = RuntimeEnvironment::default();
         environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
             CallSemantics::FunctionCall, [], [], [],
-            [RuntimeDataConnectorConfig::PostgreSQLSQLx(PostgreSQLSQLxDataConnectorConfig {
+            [RuntimeDataConnectorConfig::PostgreSQLSQLx(PostgreSQLSQLxDataConnectorConfig { properties: Default::default(),
                 id: 1, name: "database".into(), connection_string: "postgres://localhost/test".into(),
                 connections_count: 1, connect_timeout_ms: 1000, operation_timeout_ms: 0,
             })],
-            [RuntimeEndpointConfig::Query(QueryEndpointConfig {
+            [RuntimeEndpointConfig::Query(QueryEndpointConfig { properties: Default::default(),
                 id: 2, name: "rows".into(), id_data_connector: 1, enabled: true,
                 tracing_enabled: false, query_operation: PostgreSQLQueryOperation::Rows, sql_file: None,
-            })], []).unwrap()));
+            })], []).unwrap())).expect("valid test configuration");
         let stream = QueryStream::<(), (), ()>::new(&QueryStreamConfig {
             stream: StreamConfig::new(3, "query"), endpoint_id: 2,
         }, environment.clone()).unwrap();
@@ -225,14 +225,14 @@ async fn query_end_does_not_wait_for_task_pool_downstream() {
     tokio::time::timeout(std::time::Duration::from_secs(3), async {
         let environment = RuntimeEnvironment::with_metrics(CallSemantics::FunctionCall, Metrics::noop());
         let mut config = QueryStreamConfig {stream: StreamConfig::new(1, "query"), endpoint_id: 1};
-        config.stream.properties.insert("requestBudgetMs".into(), serde_json::json!(1000));
+        config.stream.properties = serde_json::from_value(serde_json::json!({"requestBudgetMs":1000})).unwrap();
         let mut output = StreamConfig::new(2, "slow"); output.id_source = 1;
         environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
             CallSemantics::FunctionCall, [],
             [RuntimeStreamConfig::from(config.clone()), RuntimeStreamConfig::from(MapStreamConfig::from(output))],
-            [PoolConfig {name: "results".into(), executors_count: 1, queue_capacity: 0}], [], [],
-            [LinkConfig {from: 1, to: 2, call_semantics: CallSemantics::TaskPool {pool_name: "results".into()}, r#async: false}],
-        ).unwrap()));
+            [PoolConfig { properties: Default::default(),name: "results".into(), executors_count: 1, queue_capacity: 0}], [], [],
+            [LinkConfig { properties: Default::default(),from: 1, to: 2, call_semantics: CallSemantics::TaskPool {pool_name: "results".into()}, r#async: false}],
+        ).unwrap())).expect("valid test configuration");
         let pool = TaskPool::new("results", environment.clone()).unwrap();
         environment.register_task_pool(pool.clone()).unwrap();
         pool.start().unwrap();
@@ -272,7 +272,7 @@ async fn service_shutdown_joins_abandoned_query_before_closing_client() {
         let environment = RuntimeEnvironment::with_metrics(CallSemantics::FunctionCall,
             servicelib::runtime::environment::metrics::Metrics::noop());
         environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall, [service.clone()], [], [], [], [], []).unwrap()));
+            CallSemantics::FunctionCall, [service.clone()], [], [], [], [], []).unwrap())).expect("valid test configuration");
         let stream = QueryStream::<(), (), ()>::new(&QueryStreamConfig {
             stream: StreamConfig::new(1, "query"), endpoint_id: 1,
         }, environment.clone()).unwrap();

@@ -1025,7 +1025,7 @@ mod tests {
                     [],
                 )
                 .expect("test runtime config"),
-            ));
+            )).expect("valid test configuration");
             environment.register_storage(Arc::new(RecordingStorage {
                 events: Arc::clone(&events),
             }));
@@ -1092,7 +1092,7 @@ mod tests {
                 [],
             )
             .expect("test runtime config"),
-        ));
+        )).expect("valid test configuration");
         let app = Arc::new(ServiceApp::new(environment, service).expect("test service"));
         app.start(MessageContext::new())
             .await
@@ -1165,7 +1165,7 @@ mod tests {
             shutdown_timeout: 5000, ..ServiceConfig::default() };
         let environment = RuntimeEnvironment::default();
         environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall, [service.clone()], [], [], [], [], []).unwrap()));
+            CallSemantics::FunctionCall, [service.clone()], [], [], [], [], []).unwrap())).expect("valid test configuration");
         let closed = Arc::new(AtomicBool::new(false));
         let finished = Arc::new(AtomicBool::new(false));
         let entered = Arc::new(Notify::new());

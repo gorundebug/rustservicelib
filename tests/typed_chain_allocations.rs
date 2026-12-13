@@ -98,7 +98,7 @@ impl KeyByFunction<u32, u32, u32> for Key {
     async fn key_by(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         value: &u32,
         out: &impl Collect<KeyValue<u32, u32>>,
     ) {
@@ -146,7 +146,7 @@ fn environment() -> RuntimeEnvironment {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     environment
 }
 

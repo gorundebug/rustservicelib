@@ -61,7 +61,7 @@ async fn shutdown_timeout_is_one_upper_bound_for_the_complete_service() {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let stopped = Arc::new(AtomicBool::new(false));
     let mut app = ServiceApp::new(environment, service).unwrap();
     app.add_component(Arc::new(SlowComponent {

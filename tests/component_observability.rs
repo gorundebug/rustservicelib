@@ -23,7 +23,7 @@ impl MapFunction<u32, u32> for Count {
     async fn map(
         &self,
         _context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         _value: &u32,
         _out: &impl servicelib::runtime::collector::Collect<u32>,
     ) {
@@ -46,7 +46,7 @@ fn component_config_is_optional_and_round_trips_without_instance_identity() {
     assert!(!yaml.contains("component_instance"));
     let restored: StreamConfig = serde_yaml::from_str(&yaml).unwrap();
     assert_eq!(restored, named);
-    assert!(!restored.properties.contains_key("component"));
+    assert!(!restored.properties.has("component"));
 }
 
 #[tokio::test]
@@ -79,7 +79,7 @@ async fn receiving_grouping_is_used_on_existing_counter_and_operator_spans() {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let calls = Arc::new(AtomicUsize::new(0));
     let source = Stream::<u32>::new(&source_config, environment);
     let _mapped = source
@@ -137,7 +137,7 @@ fn operator_labels_are_borrowed_from_the_stream_not_reloaded_per_span() {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let stream = Stream::<u32>::new(&config, environment.clone());
     let labels = stream.tracing_labels();
     assert_eq!(labels, ("price", "pricing", "Customer Pricing"));
@@ -149,7 +149,7 @@ fn operator_labels_are_borrowed_from_the_stream_not_reloaded_per_span() {
     // on another lookup. Definition metadata belongs to this concrete stream.
     environment.publish_runtime_config(Arc::new(
         RuntimeConfig::from_parts(CallSemantics::FunctionCall, [], [], [], [], [], []).unwrap(),
-    ));
+    )).expect("valid test configuration");
     let subscriber = tracing_subscriber::registry().with(traces.clone());
     let _guard = tracing::subscriber::set_default(subscriber);
     let (_, span) = stream.start_span(MessageContext::new().enable_sampling(), "stream.map");

@@ -6,8 +6,17 @@ use super::{
 };
 use crate::runtime::environment::{RuntimeError, RuntimeResult};
 
+static NEXT_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[derive(Clone)]
+struct Generation(u64);
+impl Default for Generation {
+    fn default() -> Self { Self(NEXT_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1) }
+}
+
 #[derive(Clone, Default)]
 pub struct RuntimeConfig {
+    generation: Generation,
+    properties: super::Properties,
     default_call_semantics: CallSemantics,
     services_by_id: HashMap<i32, Arc<ServiceConfig>>,
     services_by_name: HashMap<String, Arc<ServiceConfig>>,
@@ -24,6 +33,8 @@ pub struct RuntimeConfig {
 }
 
 impl RuntimeConfig {
+    pub fn properties(&self) -> &super::Properties { &self.properties }
+    pub fn generation(&self) -> u64 { self.generation.0 }
     pub fn with_default_call_semantics(default_call_semantics: CallSemantics) -> Self {
         Self {
             default_call_semantics,
@@ -41,6 +52,7 @@ impl RuntimeConfig {
             config.endpoints(),
             config.links(),
         )?;
+        runtime.properties = config.properties();
         for module in config.modules() {
             if runtime.modules_by_name.contains_key(&module.name) {
                 return duplicate_name("module", &module.name);
@@ -205,7 +217,7 @@ impl RuntimeConfig {
                 .pools_by_name
                 .entry(pool_name.clone())
                 .or_insert_with(|| {
-                    Arc::new(PoolConfig {
+                    Arc::new(PoolConfig { properties: Default::default(),
                         name: pool_name,
                         executors_count: 1,
                         queue_capacity: 0,
@@ -319,11 +331,11 @@ mod tests {
             [],
             [],
             [],
-            [RuntimeDataConnectorConfig::Cron(CronDataConnectorConfig {
+            [RuntimeDataConnectorConfig::Cron(CronDataConnectorConfig { properties: Default::default(),
                 id: 1,
                 name: "cron".to_owned(),
             })],
-            [RuntimeEndpointConfig::Cron(CronEndpointConfig {
+            [RuntimeEndpointConfig::Cron(CronEndpointConfig { properties: Default::default(),
                 id: 2,
                 name: "tick".to_owned(),
                 id_data_connector: 1,

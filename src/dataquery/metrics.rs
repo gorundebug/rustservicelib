@@ -78,14 +78,14 @@ mod tests {
         let environment = RuntimeEnvironment::default();
         environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
             CallSemantics::FunctionCall, [], [], [],
-            [RuntimeDataConnectorConfig::PostgreSQLSQLx(PostgreSQLSQLxDataConnectorConfig {
+            [RuntimeDataConnectorConfig::PostgreSQLSQLx(PostgreSQLSQLxDataConnectorConfig { properties: Default::default(),
                 id: 1, name: "database".into(), connection_string: "postgres://localhost/test".into(),
                 connections_count: 1, connect_timeout_ms: 1000, operation_timeout_ms: 0,
             })],
-            [RuntimeEndpointConfig::Query(QueryEndpointConfig {
+            [RuntimeEndpointConfig::Query(QueryEndpointConfig { properties: Default::default(),
                 id: 2, name: "rows".into(), id_data_connector: 1, enabled: true,
                 tracing_enabled: false, query_operation: PostgreSQLQueryOperation::Rows, sql_file: None,
-            })], []).unwrap()));
+            })], []).unwrap())).expect("valid test configuration");
         let metrics = EndpointMetrics::bind(&environment, 2).unwrap().unwrap();
         let first = Request::begin(Some(metrics.clone()));
         let second = Request::begin(Some(metrics.clone()));

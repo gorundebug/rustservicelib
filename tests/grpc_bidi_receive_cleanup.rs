@@ -134,13 +134,13 @@ async fn check_cleanup(mode: u8) {
         stream: StreamConfig::new(2, "sink"),
         endpoint_id: 4,
     };
-    let connector = GrpcDataConnectorConfig {
+    let connector = GrpcDataConnectorConfig { properties: Default::default(),
         id: 10,
         name: "grpc".to_owned(),
         address: "127.0.0.1:50051".to_owned(),
         connections_count: 1,
     };
-    let endpoint = GrpcEndpointConfig {
+    let endpoint = GrpcEndpointConfig { properties: Default::default(),
         id: 4,
         name: "bidi".to_owned(),
         id_data_connector: 10,
@@ -159,7 +159,7 @@ async fn check_cleanup(mode: u8) {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let source = Stream::<u32>::new(&input.stream, env);
     let sink = SinkStreamWithResult::<u32, u32, String>::make(&sink_config, &source).unwrap();
     let factory_probe = probe.clone();

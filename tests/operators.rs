@@ -67,7 +67,7 @@ fn test_environment(
     let environment = RuntimeEnvironment::default();
     environment.publish_runtime_config(Arc::new(
         RuntimeConfig::new(&config).expect("valid operator test runtime config"),
-    ));
+    )).expect("valid test configuration");
     environment
 }
 
@@ -112,13 +112,13 @@ impl Consumer<i32> for OrderedDirectConsumer {
 async fn split_function_call_async_only_reorders_direct_awaited_branches() {
     for first_async in [false, true] {
         let links = vec![
-            LinkConfig {
+            LinkConfig { properties: Default::default(),
                 from: 2,
                 to: 3,
                 call_semantics: CallSemantics::FunctionCall,
                 r#async: first_async,
             },
-            LinkConfig {
+            LinkConfig { properties: Default::default(),
                 from: 2,
                 to: 4,
                 call_semantics: CallSemantics::FunctionCall,
@@ -233,7 +233,7 @@ impl MapFunction<i32, i32> for Double {
     async fn map(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         value: &i32,
         out: &impl servicelib::runtime::collector::Collect<i32>,
     ) {
@@ -247,7 +247,7 @@ impl KeyByFunction<i32, String, i32> for ToKeyValue {
     async fn key_by(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         value: &i32,
         out: &impl servicelib::runtime::collector::Collect<KeyValue<String, i32>>,
     ) {
@@ -268,7 +268,7 @@ impl ProcessFunction<i32, i32, String> for EvenOrError {
     async fn process(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         value: &i32,
         out: &impl servicelib::runtime::collector::Collect<i32>,
         error: &impl servicelib::runtime::collector::Collect<String>,
@@ -323,7 +323,7 @@ fn stream_keeps_its_immutable_identity_across_runtime_snapshots() {
     };
     environment.publish_runtime_config(Arc::new(
         RuntimeConfig::new(&replacement).expect("valid replacement snapshot"),
-    ));
+    )).expect("valid test configuration");
 
     assert_eq!(stream.name(), "Stream 1");
 }
@@ -399,7 +399,7 @@ impl MapFunction<i32, i32> for CountUntilThree {
     async fn map(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         value: &i32,
         out: &impl servicelib::runtime::collector::Collect<i32>,
     ) {
@@ -460,13 +460,13 @@ async fn split_shares_payload_and_dispatches_async_branch_first() {
     let environment = test_environment(
         Vec::new(),
         vec![
-            LinkConfig {
+            LinkConfig { properties: Default::default(),
                 from: 2,
                 to: 3,
                 call_semantics: CallSemantics::ParallelCall,
                 r#async: false,
             },
-            LinkConfig {
+            LinkConfig { properties: Default::default(),
                 from: 2,
                 to: 4,
                 call_semantics: CallSemantics::FunctionCall,
@@ -501,7 +501,7 @@ impl DelayFunction<i32> for FixedDelay {
     async fn duration(
         &self,
         _context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         _value: &i32,
     ) -> Duration {
         self.0
@@ -622,7 +622,7 @@ impl JoinFunction<String, i32, i32, i32> for SumJoin {
     async fn join(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         _key: String,
         left: Vec<i32>,
         right: Vec<i32>,
@@ -684,7 +684,7 @@ impl JoinFunction<String, i32, i32, usize> for EmitOnExpiry {
     async fn join(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         _key: String,
         _left: Vec<i32>,
         _right: Vec<i32>,
@@ -747,7 +747,7 @@ impl MultiJoinFunction<String, String> for ThreeWayJoin {
     async fn multi_join(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         key: String,
         values: JoinValues,
         out: &impl servicelib::runtime::collector::Collect<String>,
@@ -847,7 +847,7 @@ async fn one_function_instance_is_shared_by_independently_configured_operators()
         async fn map(
             &self,
             context: MessageContext,
-            _stream: &dyn RuntimeStream,
+            _stream: &dyn servicelib::runtime::common::Stream,
             value: &i32,
             out: &impl servicelib::runtime::collector::Collect<i32>,
         ) {

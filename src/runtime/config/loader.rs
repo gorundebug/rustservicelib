@@ -28,6 +28,7 @@ use crate::runtime::{
 /// applied after the base and override YAML files have been merged, matching
 /// the Go servicelib configuration precedence.
 pub trait Config: Clone + Serialize + DeserializeOwned + Send + Sync + 'static {
+    fn properties(&self) -> super::Properties { super::Properties::default() }
     fn apply_environment(&mut self) -> Result<(), String>;
 
     fn validate(&self) -> Result<(), String> {

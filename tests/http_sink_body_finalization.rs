@@ -201,7 +201,7 @@ async fn check(scenario: Scenario) {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let source = Stream::new(&StreamConfig::new(1, "source"), environment);
     let sink = source
         .sink_with_result::<u32, String>(&sink_config)
@@ -209,7 +209,7 @@ async fn check(scenario: Scenario) {
     let observations = Observations::new();
     make_endpoint_consumer(
         &sink,
-        HttpEndpointConfig {
+        HttpEndpointConfig { properties: Default::default(),
             id: 3,
             name: "body".to_owned(),
             id_data_connector: 4,
@@ -217,7 +217,7 @@ async fn check(scenario: Scenario) {
             http_method_type: HTTPMethodType::GET,
             path: "/body".to_owned(),
         },
-        HttpDataConnectorConfig {
+        HttpDataConnectorConfig { properties: Default::default(),
             id: 4,
             name: "fixture".to_owned(),
             host: "fixture".to_owned(),

@@ -102,18 +102,18 @@ impl Endpoint {
     async fn start_options(brokers: &str, topic: &str, offsets: CheckpointOffsets, probe: Option<Arc<RestoreProbe>>, failure: Option<bool>, ordinary: bool) -> Self {
         let environment = RuntimeEnvironment::default();
         let input_config = InputStreamConfig { stream: StreamConfig::new(1, "input"), endpoint_id: 2 };
-        let connector = KafkaDataConnectorConfig {
+        let connector = KafkaDataConnectorConfig { properties: Default::default(),
             id: 4, name: "kafka".into(), brokers: brokers.into(), version: String::new(), dial_timeout: 10_000.0,
             use_partitioner: false, r#async: true, security_protocol: KafkaSecurityProtocol::PLAINTEXT,
             sasl_mechanism: KafkaSaslMechanism::PLAIN, username: String::new(), password: String::new(),
         };
-        let endpoint = KafkaEndpointConfig {
+        let endpoint = KafkaEndpointConfig { properties: Default::default(),
             enabled: true, id: 2, name: "events".into(), id_data_connector: 4, tracing_enabled: false,
             create_topic: false, topic: topic.into(), partitions: 2, consumer_group: topic.into(), replication_factor: 1,
         };
         environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
             CallSemantics::FunctionCall, [], [input_config.clone().into()], [],
-            [connector.into()], [endpoint.into()], []).unwrap()));
+            [connector.into()], [endpoint.into()], []).unwrap())).expect("valid test configuration");
         let input = InputStream::<String, String, String>::new(&input_config, environment);
         let result_stream = input.stream().map(&(StreamConfig::new(3, "result").into()), Identity).unwrap();
         if failure.is_some() { input.set_source(&result_stream).unwrap(); }
@@ -321,7 +321,7 @@ async fn native_stop_cancels_checkpoint_restore_without_blocking_worker() {
 
 struct Identity;
 impl servicelib::operators::MapFunction<String, String> for Identity {
-    async fn map(&self, context: MessageContext, _: &dyn servicelib::runtime::common::RuntimeStream, value: &String, out: &impl servicelib::runtime::collector::Collect<String>) {
+    async fn map(&self, context: MessageContext, _: &dyn servicelib::runtime::common::Stream, value: &String, out: &impl servicelib::runtime::collector::Collect<String>) {
         out.emit(context, servicelib::Payload::new(value.clone())).await;
     }
 }

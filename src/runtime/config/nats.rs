@@ -1,4 +1,5 @@
-use std::{collections::HashMap, time::Duration};
+use super::Properties;
+use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use crate::{api, runtime::environment::{RuntimeError, RuntimeResult}};
 
@@ -25,12 +26,12 @@ pub struct NatsDataConnectorConfig {
     pub tls_cert_file: String,
     pub tls_key_file: String,
     #[serde(flatten)]
-    pub properties: HashMap<String, serde_json::Value>,
+    pub properties: Properties,
 }
 impl Default for NatsDataConnectorConfig {
     fn default() -> Self { Self { id: 0, name: String::new(), kind: nats_kind(), servers: vec![], connect_timeout_ms: 0, operation_timeout_ms: 0,
         username: String::new(), password: String::new(), token: String::new(), credentials_file: String::new(), tls_enabled: false,
-        tls_server_name: String::new(), tls_ca_file: String::new(), tls_cert_file: String::new(), tls_key_file: String::new(), properties: HashMap::new() } }
+        tls_server_name: String::new(), tls_ca_file: String::new(), tls_cert_file: String::new(), tls_key_file: String::new(), properties: Properties::default() } }
 }
 impl NatsDataConnectorConfig {
     pub fn jetstream(&self) -> bool { self.kind == api::DataConnectorType::JetStream }
@@ -70,10 +71,12 @@ pub struct NatsEndpointConfig {
     pub enabled: bool, pub tracing_enabled: bool,
     pub subject: String, pub queue_group: String, pub stream_name: String, pub durable_name: String,
     pub create_stream: bool, pub create_consumer: bool,
+    #[serde(default, flatten)]
+    pub properties: super::Properties,
 }
 impl Default for NatsEndpointConfig {
     fn default() -> Self { Self { id:0, name:String::new(), id_data_connector:0, kind:nats_kind(), enabled:false, tracing_enabled:false,
-        subject:String::new(), queue_group:String::new(), stream_name:String::new(), durable_name:String::new(), create_stream:false, create_consumer:false } }
+        subject:String::new(), queue_group:String::new(), stream_name:String::new(), durable_name:String::new(), create_stream:false, create_consumer:false, properties: Properties::default() } }
 }
 pub fn valid_subject(subject: &str, wildcards: bool) -> bool {
     if subject.is_empty() || subject.chars().any(|c| c.is_whitespace() || c.is_control()) { return false; }
@@ -94,4 +97,12 @@ impl NatsEndpointConfig {
         if !self.queue_group.is_empty() && !valid_subject(&self.queue_group, false) { return Err(fail("invalid NATS queue group")); }
         Ok(())
     }
+}
+
+impl NatsDataConnectorConfig {
+    pub fn set_properties_from(&mut self, values: &super::Properties) { self.properties = values.excluding(&["connectTimeoutMs", "connect_timeout_ms", "credentialsFile", "credentials_file", "id", "kind", "name", "operationTimeoutMs", "operation_timeout_ms", "password", "servers", "tlsCaFile", "tlsCertFile", "tlsEnabled", "tlsKeyFile", "tlsServerName", "tls_ca_file", "tls_cert_file", "tls_enabled", "tls_key_file", "tls_server_name", "token", "type", "username"]); }
+}
+
+impl NatsEndpointConfig {
+    pub fn set_properties_from(&mut self, values: &super::Properties) { self.properties = values.excluding(&["createConsumer", "createStream", "create_consumer", "create_stream", "durableName", "durable_name", "enabled", "id", "idDataConnector", "id_data_connector", "kind", "name", "queueGroup", "queue_group", "streamName", "stream_name", "subject", "tracingEnabled", "tracing_enabled", "type"]); }
 }

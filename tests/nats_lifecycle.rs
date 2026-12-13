@@ -73,7 +73,7 @@ async fn stop_retains_begin_consume_callbacks_and_end_until_cooperative_completi
         let e = NatsEndpointConfig { id: 2, name: "events".into(), id_data_connector: 1, kind: c.kind, enabled: true, subject: format!("lifecycle.{phase:?}"), ..Default::default() };
         let input_config = InputStreamConfig { stream: StreamConfig::new(3, "input"), endpoint_id: 2 };
         let result_config = StreamConfig::new(4, "result");
-        env.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(CallSemantics::FunctionCall, [], [input_config.clone().into(), result_config.clone().into()], [], [c.clone().into()], [e.clone().into()], []).unwrap()));
+        env.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(CallSemantics::FunctionCall, [], [input_config.clone().into(), result_config.clone().into()], [], [c.clone().into()], [e.clone().into()], []).unwrap())).expect("valid test configuration");
         let input = InputStream::new(&input_config, env.clone());
         let results = Stream::<()>::new(&result_config, env.clone());
         if phase == Phase::Callback { input.set_source(&results).unwrap(); }
@@ -157,7 +157,7 @@ async fn sink_stop_retains_admitted_hooks_and_rejects_restart_until_drained() {
         let e = NatsEndpointConfig { id: 2, name: "events".into(), id_data_connector: 1, kind: c.kind, enabled: true, subject: "sink.lifecycle".into(), ..Default::default() };
         let sc = SinkStreamConfig { stream: StreamConfig::new(4, "sink"), endpoint_id: 2 };
         let upstream = StreamConfig::new(3, "upstream");
-        env.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(CallSemantics::FunctionCall, [], [upstream.clone().into(), sc.clone().into()], [], [c.clone().into()], [e.into()], []).unwrap()));
+        env.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(CallSemantics::FunctionCall, [], [upstream.clone().into(), sc.clone().into()], [], [c.clone().into()], [e.into()], []).unwrap())).expect("valid test configuration");
         let stream = Stream::<String>::new(&upstream, env.clone()).sink_with_result::<(), String>(&sc).unwrap();
         let source = sink::NatsDataSink::from_config(env, &c).unwrap();
         let (entered, mut events) = mpsc::unbounded_channel();

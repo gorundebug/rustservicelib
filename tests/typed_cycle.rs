@@ -65,7 +65,7 @@ async fn typed_cycle_has_a_finite_future_and_preserves_each_invocation() {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let link = LinkStream::make(&link_config, environment.clone());
     let source = Stream::new(&step_config, environment.clone());
     let output = link.set_source_typed(&source).unwrap();

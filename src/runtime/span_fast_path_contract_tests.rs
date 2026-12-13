@@ -1,3 +1,4 @@
+use crate::runtime::common::Stream as _;
 use std::{
     fmt,
     sync::{

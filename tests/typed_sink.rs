@@ -51,7 +51,7 @@ fn environment() -> RuntimeEnvironment {
     environment.publish_runtime_config(Arc::new(
         RuntimeConfig::from_parts(CallSemantics::FunctionCall, [], streams, [], [], [], [])
             .unwrap(),
-    ));
+    )).expect("valid test configuration");
     environment
 }
 

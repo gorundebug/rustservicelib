@@ -45,7 +45,7 @@ impl ProcessFunction<i32, i32, Failure> for Route {
     async fn process(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         value: &i32,
         out: &impl Collect<i32>,
         error: &impl Collect<Failure>,
@@ -116,7 +116,7 @@ async fn error_branch_obeys_its_link_mode_and_keeps_typed_failure() {
                             [],
                             [],
                             [],
-                            [LinkConfig {
+                            [LinkConfig { properties: Default::default(),
                                 from: -2,
                                 to: 4,
                                 call_semantics: if mode == 2 {
@@ -128,7 +128,7 @@ async fn error_branch_obeys_its_link_mode_and_keeps_typed_failure() {
                             }],
                         )
                         .unwrap(),
-                    ));
+                    )).expect("valid test configuration");
                     let root = Stream::new(&root_config.stream, environment.clone());
                     let identity = Arc::new(());
                     let dropped = Arc::new(AtomicUsize::new(0));

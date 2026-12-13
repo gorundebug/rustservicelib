@@ -170,13 +170,13 @@ fn endpoint() -> Arc<RdkafkaKafkaEndpoint<(), u32, u32, String, Handler>> {
     let input = InputStream::new(&InputStreamConfig {
         stream: StreamConfig::new(1, "input"), endpoint_id: 2,
     }, environment.clone());
-    let config = KafkaEndpointConfig {
+    let config = KafkaEndpointConfig { properties: Default::default(),
         enabled: true, id: 2, name: "topic".into(), id_data_connector: 4,
         tracing_enabled: false, create_topic: false, topic: "topic".into(),
         partitions: 1, consumer_group: "group".into(), replication_factor: 1,
     };
     let consumer = make_rdkafka_kafka_endpoint_consumer(input, config.clone(),
-        KafkaDataConnectorConfig {
+        KafkaDataConnectorConfig { properties: Default::default(),
             id: 4, name: "connector".into(), brokers: "localhost:9092".into(),
             version: String::new(), dial_timeout: 0.0, use_partitioner: false,
             r#async: true, security_protocol: KafkaSecurityProtocol::PLAINTEXT,
@@ -291,11 +291,11 @@ async fn request_outcome_preserves_failure_and_exactly_once_finalization() {
         let result_stream = input.stream().map(&(StreamConfig::new(3, "result").into()), Identity).unwrap();
         if matches!(mode, "async" | "done") { input.set_source(&result_stream).unwrap(); }
         let ended = Arc::new(Mutex::new(Vec::new()));
-        let endpoint = make_rdkafka_kafka_endpoint_consumer(input, KafkaEndpointConfig {
+        let endpoint = make_rdkafka_kafka_endpoint_consumer(input, KafkaEndpointConfig { properties: Default::default(),
             enabled: true, id: 2, name: "topic".into(), id_data_connector: 4,
             tracing_enabled: false, create_topic: false, topic: "topic".into(),
             partitions: 2, consumer_group: "group".into(), replication_factor: 1,
-        }, KafkaDataConnectorConfig {
+        }, KafkaDataConnectorConfig { properties: Default::default(),
             id: 4, name: "connector".into(), brokers: "localhost:9092".into(),
             version: String::new(), dial_timeout: 0.0, use_partitioner: false,
             r#async: true, security_protocol: KafkaSecurityProtocol::PLAINTEXT,

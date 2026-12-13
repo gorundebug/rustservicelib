@@ -49,7 +49,7 @@ fn environment() -> (RuntimeEnvironment, SubStreamConfig, MapStreamConfig) {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     (environment, entry, output)
 }
 
@@ -75,7 +75,7 @@ impl MapFunction<i32, i32> for Echo {
     async fn map(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         value: &i32,
         out: &impl servicelib::runtime::collector::Collect<i32>,
     ) {
@@ -127,7 +127,7 @@ impl MapFunction<i32, i32> for Multiple {
     async fn map(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         value: &i32,
         out: &impl servicelib::runtime::collector::Collect<i32>,
     ) {
@@ -163,7 +163,7 @@ impl MapFunction<i32, i32> for Recurse {
     async fn map(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         value: &i32,
         out: &impl servicelib::runtime::collector::Collect<i32>,
     ) {
@@ -234,7 +234,7 @@ impl MapFunction<i32, i32> for Hold {
     async fn map(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         value: &i32,
         _: &impl servicelib::runtime::collector::Collect<i32>,
     ) {
@@ -324,7 +324,7 @@ impl MapFunction<i32, i32> for CancellationCleanup {
     async fn map(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         _: &i32,
         _: &impl servicelib::runtime::collector::Collect<i32>,
     ) {
@@ -552,7 +552,7 @@ impl MapFunction<i32, i32> for NestedForkJoin {
     async fn map(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         _: &i32,
         out: &impl servicelib::runtime::collector::Collect<i32>,
     ) {

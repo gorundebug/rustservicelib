@@ -61,14 +61,14 @@ fn setup(
                 .iter()
                 .cloned()
                 .map(|config| RuntimeStreamConfig::from(MapStreamConfig::from(config))),
-            [PoolConfig {
+            [PoolConfig { properties: Default::default(),
                 name: "worker".into(),
                 executors_count: 1,
                 queue_capacity: 0,
             }],
             [],
             [],
-            [LinkConfig {
+            [LinkConfig { properties: Default::default(),
                 from: 1,
                 to: 2,
                 call_semantics: semantics,
@@ -76,7 +76,7 @@ fn setup(
             }],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let streams = configs.map(|config| Stream::new(&config, environment.clone()));
     (environment, streams)
 }

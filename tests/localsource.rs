@@ -45,7 +45,7 @@ impl MapFunction<i32, i32> for Double {
     async fn map(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         value: &i32,
         out: &impl servicelib::runtime::collector::Collect<i32>,
     ) {
@@ -121,7 +121,7 @@ impl EndpointHandler<(), i32, i32, String> for Handler {
 #[tokio::test]
 async fn custom_source_correlates_result_and_waits_for_done() {
     let environment = RuntimeEnvironment::default();
-    let endpoint = CustomEndpointConfig {
+    let endpoint = CustomEndpointConfig { properties: Default::default(),
         enabled: true,
         id: 10,
         name: "Input endpoint".to_owned(),
@@ -134,7 +134,7 @@ async fn custom_source_correlates_result_and_waits_for_done() {
             [],
             [],
             [],
-            [CustomDataConnectorConfig {
+            [CustomDataConnectorConfig { properties: Default::default(),
                 id: 20,
                 name: "Custom connector".to_owned(),
             }
@@ -143,7 +143,7 @@ async fn custom_source_correlates_result_and_waits_for_done() {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let input = InputStream::<i32, i32, String>::new(
         &InputStreamConfig {
             stream: StreamConfig::new(1, "Input"),
@@ -188,7 +188,7 @@ impl DataProducer<i32> for DisabledProducer {
 #[tokio::test]
 async fn disabled_custom_source_does_not_invoke_producer() {
     let environment = RuntimeEnvironment::default();
-    let endpoint = CustomEndpointConfig {
+    let endpoint = CustomEndpointConfig { properties: Default::default(),
         enabled: false,
         id: 10,
         name: "Input endpoint".to_owned(),
@@ -201,7 +201,7 @@ async fn disabled_custom_source_does_not_invoke_producer() {
             [],
             [],
             [],
-            [CustomDataConnectorConfig {
+            [CustomDataConnectorConfig { properties: Default::default(),
                 id: 20,
                 name: "Custom connector".to_owned(),
             }
@@ -210,7 +210,7 @@ async fn disabled_custom_source_does_not_invoke_producer() {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let input = InputStream::<i32, i32, String>::new(
         &InputStreamConfig {
             stream: StreamConfig::new(1, "Input"),
@@ -274,13 +274,13 @@ async fn stopping_custom_source_keeps_accepted_handler_until_end_and_allows_retr
     }
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         let environment = RuntimeEnvironment::default();
-        let endpoint = CustomEndpointConfig {
+        let endpoint = CustomEndpointConfig { properties: Default::default(),
             enabled: true, id: 10, name: "held".into(), id_data_connector: 20, tracing_enabled: false,
         };
         environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
             CallSemantics::FunctionCall, [], [], [],
-            [CustomDataConnectorConfig { id: 20, name: "custom".into() }.into()],
-            [endpoint.clone().into()], []).unwrap()));
+            [CustomDataConnectorConfig { properties: Default::default(), id: 20, name: "custom".into() }.into()],
+            [endpoint.clone().into()], []).unwrap())).expect("valid test configuration");
         let input = InputStream::<i32, i32, String>::new(&InputStreamConfig {
             stream: StreamConfig::new(1, "input"), endpoint_id: 10,
         }, environment);

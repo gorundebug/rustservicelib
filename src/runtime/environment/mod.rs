@@ -93,18 +93,71 @@ pub(crate) trait RuntimeBuildable: Send + Sync {
     fn build(&self) -> RuntimeResult<()>;
 }
 
-/// Synchronous observer of an accepted read-only configuration snapshot.
-/// Capabilities available to business makers; configuration arrives via their
-/// typed argument and later accepted-snapshot notifications.
+/// Capabilities available to business makers. Initial configuration arrives via
+/// the typed maker argument; reloads use the verify/apply listener contract.
 pub trait ServiceEnvironment: Send + Sync {
-    fn register_config_listener(&self, listener: ConfigListener);
+    /// Register a synchronous service-lifetime listener; no initial replay.
+    /// VerifyConfig is pure: validate without active-state mutation, external resource
+    /// creation or retained preparation. All listeners verify before any apply;
+    /// any verification error/panic rejects the candidate without application.
+    /// ApplyConfig receives the same immutable candidate and may repeat deterministic
+    /// parsing. It has no error return and must not fail. The developer owns atomic
+    /// publication within the node and resource lifetimes. No cleanup/rollback hooks
+    /// or request-wide generation consistency are provided. Never silently ignore an
+    /// unexpected apply failure; it is a programming contract violation.
+    /// See docs/config-listener-contract.md.
+    /// Example (parse_settings is pure; state is an ArcSwap):
+    /// ```ignore
+    /// env.register_config_listener(Arc::new(ConfigListenerFunctions {
+    ///     verify: |cfg: &RuntimeConfig| parse_settings(cfg).map(|_| ()),
+    ///     apply: move |cfg: &RuntimeConfig| {
+    ///         state.store(Arc::new(parse_settings(cfg).expect("verified config failed parsing")));
+    ///     },
+    /// }));
+    /// ```
+    fn register_config_listener(&self, listener: Arc<dyn ConfigListener>);
     fn metrics(&self) -> &Metrics;
     fn logs_engine(&self) -> &Arc<dyn LogsEngine>;
     fn tracing_engine(&self) -> &Arc<dyn TracingEngine>;
     fn tracing_enabled(&self) -> bool;
 }
 
-pub type ConfigListener = Arc<dyn Fn(Arc<RuntimeConfig>) + Send + Sync>;
+/// Mandatory two-phase target: docs/config-listener-contract.md.
+/// Verify is pure; apply repeats deterministic parsing and publishes node state.
+/// See the registration method for the mandatory contract.
+pub trait ConfigListener: Send + Sync {
+    fn verify_config(&self, config: &RuntimeConfig) -> RuntimeResult<()>;
+    fn apply_config(&self, config: &RuntimeConfig);
+}
+
+pub struct ConfigListenerFunctions<V, A> {
+    pub verify: V,
+    pub apply: A,
+}
+impl<V, A> ConfigListener for ConfigListenerFunctions<V, A>
+where V: Fn(&RuntimeConfig) -> RuntimeResult<()> + Send + Sync,
+      A: Fn(&RuntimeConfig) + Send + Sync {
+    fn verify_config(&self, config: &RuntimeConfig) -> RuntimeResult<()> { (self.verify)(config) }
+    fn apply_config(&self, config: &RuntimeConfig) { (self.apply)(config) }
+}
+
+#[derive(Clone)]
+struct ConfigListenerOwner { kind: String, id: i32, name: String }
+struct ConfigListenerRegistration {
+    callback: Arc<dyn ConfigListener>,
+    owner: ConfigListenerOwner,
+    index: usize,
+    scope: metrics::MetricsScope,
+    observed: Option<metrics::Int64Gauge>,
+    applied: Option<metrics::Int64Gauge>,
+}
+impl ConfigListenerRegistration {
+    fn record(&self, phase: &str, event: &str) {
+        if let Ok(counter) = self.scope.counter("config_listener_updates_total", "Configuration listener outcomes",
+            [("phase".to_owned(), phase.to_owned()), ("event".to_owned(), event.to_owned())].into_iter().collect()) { counter.inc(); }
+    }
+}
+
 
 #[derive(Default)]
 struct ConfigListeners {
@@ -115,12 +168,13 @@ struct ConfigListeners {
 #[derive(Default)]
 struct ConfigListenerState {
     closed: bool,
-    listeners: Vec<ConfigListener>,
+    listeners: Vec<Arc<ConfigListenerRegistration>>,
 }
 
 #[derive(Clone)]
 pub struct RuntimeEnvironment {
     config_listeners: Arc<ConfigListeners>,
+    config_listener_owner: Option<ConfigListenerOwner>,
     serdes: Arc<SerdeRegistry>,
     service_id: Option<i32>,
     runtime_config: Arc<ArcSwap<RuntimeConfig>>,
@@ -146,6 +200,7 @@ impl Default for RuntimeEnvironment {
         let metrics_engine = Arc::new(PrometheusMetricsEngine::new());
         Self {
             config_listeners: Arc::new(ConfigListeners::default()),
+            config_listener_owner: None,
             service_id: None,
             serdes: Arc::new(SerdeRegistry::default()),
             runtime_config: Arc::new(ArcSwap::from_pointee(RuntimeConfig::default())),
@@ -312,11 +367,20 @@ impl RuntimeEnvironment {
         self.runtime_config().service_by_id(id)
     }
 
-    /// Registers for future snapshots; no initial replay or manual unsubscribe.
-    pub fn register_config_listener(&self, listener: ConfigListener) {
+    /// See [ServiceEnvironment::register_config_listener] for the two-phase contract and example.
+    pub fn register_config_listener(&self, listener: Arc<dyn ConfigListener>) {
         let mut state = self.config_listeners.state.lock().expect("config listener lock poisoned");
         assert!(!state.closed, "config listener registered after service stop");
-        state.listeners.push(listener);
+        let owner = self.config_listener_owner.clone().unwrap_or(ConfigListenerOwner { kind: "service".into(), id: self.service_id.unwrap_or(0), name: self.service_name() });
+        let index = state.listeners.iter().filter(|e| e.owner.kind == owner.kind && e.owner.id == owner.id).count();
+        let scope = self.metrics().scope("service", [("service".into(), self.service_name()), ("node_kind".into(), owner.kind.clone()),
+            ("node".into(), owner.name.clone()), ("node_id".into(), owner.id.to_string()), ("listener".into(), index.to_string())].into_iter().collect());
+        let observed = scope.gauge("config_listener_observed_generation", "Latest verified generation", Default::default()).ok();
+        let applied = scope.gauge("config_listener_applied_generation", "Last applied generation", Default::default()).ok();
+        let generation = self.runtime_config().generation() as i64;
+        if let Some(gauge) = &observed { gauge.set(generation); }
+        if let Some(gauge) = &applied { gauge.set(generation); }
+        state.listeners.push(Arc::new(ConfigListenerRegistration { callback: listener, owner, index, scope, observed, applied }));
     }
 
     pub(crate) fn close_config_listeners(&self) {
@@ -326,25 +390,52 @@ impl RuntimeEnvironment {
         state.listeners.clear();
     }
 
-    pub fn publish_runtime_config(&self, config: Arc<RuntimeConfig>) {
+    pub fn config_listener_environment(&self, kind: &str, id: i32, name: &str) -> Self {
+        let mut scoped = self.clone();
+        scoped.config_listener_owner = Some(ConfigListenerOwner { kind: kind.into(), id, name: name.into() });
+        scoped
+    }
+
+    pub fn publish_runtime_config(&self, config: Arc<RuntimeConfig>) -> RuntimeResult<()> {
         let _delivery = self.config_listeners.delivery.lock().expect("config delivery lock poisoned");
-        self.runtime_config.store(Arc::clone(&config));
-        for pool in self.task_pools() {
-            pool.reload_config();
-        }
-        for pool in self.priority_task_pools() {
-            pool.reload_config();
-        }
         let listeners = {
             let state = self.config_listeners.state.lock().expect("config listener lock poisoned");
-            if state.closed { return; }
+            if state.closed { return Err(RuntimeError::InvalidConfiguration("reload after service stop".into())); }
             state.listeners.clone()
         };
-        for listener in listeners {
-            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| listener(Arc::clone(&config)))).is_err() {
-                ::tracing::error!("config listener panicked");
+        let mut rejected = false;
+        for entry in &listeners {
+            if let Some(gauge) = &entry.observed { gauge.set(config.generation() as i64); }
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| entry.callback.verify_config(&config)));
+            let failure = match result {
+                Ok(Ok(())) => None,
+                Ok(Err(error)) => Some(("error", error.to_string())),
+                Err(_) => Some(("panic", "VerifyConfig panicked".to_owned())),
+            };
+            if let Some((event, error)) = failure {
+                rejected = true;
+                entry.record("verify", event);
+                ::tracing::error!(service = %self.service_name(), node = %entry.owner.name, node_id = entry.owner.id,
+                    node_kind = %entry.owner.kind, listener = entry.index, generation = config.generation(), %error, "configuration rejected");
             }
         }
+        if rejected { return Err(RuntimeError::InvalidConfiguration("configuration verification rejected candidate".into())); }
+        self.runtime_config.store(Arc::clone(&config));
+        for pool in self.task_pools() { pool.reload_config(); }
+        for pool in self.priority_task_pools() { pool.reload_config(); }
+        for entry in &listeners {
+            if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| entry.callback.apply_config(&config))) {
+                entry.record("apply", "panic");
+                ::tracing::error!(node = %entry.owner.name, node_id = entry.owner.id, listener = entry.index,
+                    generation = config.generation(), "ApplyConfig violated its contract");
+                std::panic::resume_unwind(panic);
+            }
+        }
+        for entry in &listeners {
+            if let Some(gauge) = &entry.applied { gauge.set(config.generation() as i64); }
+            entry.record("apply", "success");
+        }
+        Ok(())
     }
 
     pub fn runtime_config(&self) -> Arc<RuntimeConfig> {
@@ -661,7 +752,7 @@ mod operator_schedule_contract_tests;
 mod config_listener_tests;
 
 impl ServiceEnvironment for RuntimeEnvironment {
-    fn register_config_listener(&self, listener: ConfigListener) { RuntimeEnvironment::register_config_listener(self, listener); }
+    fn register_config_listener(&self, listener: Arc<dyn ConfigListener>) { RuntimeEnvironment::register_config_listener(self, listener); }
     fn metrics(&self) -> &Metrics { RuntimeEnvironment::metrics(self) }
     fn logs_engine(&self) -> &Arc<dyn LogsEngine> { RuntimeEnvironment::logs_engine(self) }
     fn tracing_engine(&self) -> &Arc<dyn TracingEngine> { RuntimeEnvironment::tracing_engine(self) }

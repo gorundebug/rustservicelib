@@ -65,7 +65,7 @@ impl FilterFunction<LargeValue> for Keep {
     async fn filter(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         value: &LargeValue,
     ) -> bool {
         assert_eq!(context.stream_id(), Some("parent"));
@@ -77,7 +77,7 @@ impl FilterFunction<LargeValue> for Keep {
 struct Wait;
 
 impl DelayFunction<LargeValue> for Wait {
-    async fn duration(&self, _: MessageContext, _: &dyn RuntimeStream, _: &LargeValue) -> Duration {
+    async fn duration(&self, _: MessageContext, _: &dyn servicelib::runtime::common::Stream, _: &LargeValue) -> Duration {
         Duration::from_millis(1)
     }
 }
@@ -141,14 +141,14 @@ async fn local_links_preserve_large_payload_and_do_not_invoke_serde() {
                             RuntimeStreamConfig::from(delay_config.clone()),
                             RuntimeStreamConfig::from(observer_config),
                         ],
-                        [PoolConfig {
+                        [PoolConfig { properties: Default::default(),
                             name: "worker".into(),
                             executors_count: 1,
                             queue_capacity: 0,
                         }],
                         [],
                         [],
-                        [3, 4].map(|to| LinkConfig {
+                        [3, 4].map(|to| LinkConfig { properties: Default::default(),
                             from: 2,
                             to,
                             call_semantics: semantics.clone(),
@@ -156,7 +156,7 @@ async fn local_links_preserve_large_payload_and_do_not_invoke_serde() {
                         }),
                     )
                     .unwrap(),
-                ));
+                )).expect("valid test configuration");
                 let fifo = if mode == 3 {
                     let pool = TaskPool::new("worker", environment.clone()).unwrap();
                     environment.register_task_pool(pool.clone()).unwrap();

@@ -1,3 +1,4 @@
+use servicelib::runtime::common::Stream as _;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -122,7 +123,7 @@ async fn http_sink_preserves_lifecycle_correlation_and_metrics() {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let source = Stream::new(&StreamConfig::new(1, "orders"), environment.clone());
     let sink = source
         .sink_with_result::<u32, String>(&SinkStreamConfig {
@@ -138,7 +139,7 @@ async fn http_sink_preserves_lifecycle_correlation_and_metrics() {
     let events = Arc::new(Mutex::new(Vec::new()));
     make_endpoint_consumer(
         &sink,
-        HttpEndpointConfig {
+        HttpEndpointConfig { properties: Default::default(),
             id: 3,
             name: "reserve".to_owned(),
             id_data_connector: 5,
@@ -146,7 +147,7 @@ async fn http_sink_preserves_lifecycle_correlation_and_metrics() {
             http_method_type: HTTPMethodType::POST,
             path: "/reserve".to_owned(),
         },
-        HttpDataConnectorConfig {
+        HttpDataConnectorConfig { properties: Default::default(),
             id: 5,
             name: "inventory".to_owned(),
             host: "inventory".to_owned(),

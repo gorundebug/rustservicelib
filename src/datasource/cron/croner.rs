@@ -217,7 +217,7 @@ impl CronDataSource {
             )));
         }
         Self::from_config(
-            &CronDataConnectorConfig {
+            &CronDataConnectorConfig { properties: Default::default(),
                 id: connector_id,
                 name: config.name().to_owned(),
             },

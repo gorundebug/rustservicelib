@@ -118,14 +118,14 @@ async fn close_starts_before_active_handler_returns_but_response_waits() {
                 sink_config.clone().into(),
             ],
             [],
-            [GrpcDataConnectorConfig {
+            [GrpcDataConnectorConfig { properties: Default::default(),
                 id: 4,
                 name: "remote".to_owned(),
                 address: "http://remote".to_owned(),
                 connections_count: 1,
             }
             .into()],
-            [GrpcEndpointConfig {
+            [GrpcEndpointConfig { properties: Default::default(),
                 id: 3,
                 name: "request".to_owned(),
                 id_data_connector: 4,
@@ -136,7 +136,7 @@ async fn close_starts_before_active_handler_returns_but_response_waits() {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let source = Stream::new(&StreamConfig::new(1, "source"), environment);
     let sink = source
         .sink_with_result::<u32, String>(&sink_config)

@@ -58,7 +58,7 @@ impl MapFunction<i32, i32> for Deferred {
     async fn map(
         &self,
         context: MessageContext,
-        _: &dyn RuntimeStream,
+        _: &dyn servicelib::runtime::common::Stream,
         _: &i32,
         _: &impl servicelib::runtime::collector::Collect<i32>,
     ) {
@@ -91,7 +91,7 @@ fn graph(
                 RuntimeStreamConfig::from(entry_config.clone()),
                 RuntimeStreamConfig::from(result_config.clone()),
             ],
-            [PoolConfig {
+            [PoolConfig { properties: Default::default(),
                 name: "worker".into(),
                 executors_count: 1,
                 queue_capacity: 0,
@@ -101,7 +101,7 @@ fn graph(
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let scheduler = match kind {
         0 => {
             let pool = TaskPool::new("worker", environment.clone()).unwrap();

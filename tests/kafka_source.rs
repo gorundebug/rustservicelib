@@ -31,7 +31,7 @@ impl MapFunction<u32, u32> for Double {
     async fn map(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         value: &u32,
         out: &impl servicelib::runtime::collector::Collect<u32>,
     ) {
@@ -42,7 +42,7 @@ impl MapFunction<u32, u32> for Double {
 #[tokio::test]
 async fn disabled_kafka_datasource_keeps_endpoint_without_starting_transport() {
     let environment = RuntimeEnvironment::default();
-    let connector_config = KafkaDataConnectorConfig {
+    let connector_config = KafkaDataConnectorConfig { properties: Default::default(),
         id: 4,
         name: "kafka".to_owned(),
         brokers: "localhost:9092".to_owned(),
@@ -59,7 +59,7 @@ async fn disabled_kafka_datasource_keeps_endpoint_without_starting_transport() {
         stream: StreamConfig::new(1, "orders input"),
         endpoint_id: 2,
     };
-    let endpoint_config = KafkaEndpointConfig {
+    let endpoint_config = KafkaEndpointConfig { properties: Default::default(),
         enabled: false,
         id: 2,
         name: "orders topic".to_owned(),
@@ -82,7 +82,7 @@ async fn disabled_kafka_datasource_keeps_endpoint_without_starting_transport() {
             [],
         )
         .unwrap(),
-    ));
+    )).expect("valid test configuration");
     let input = InputStream::<u32, u32, String>::new(&input_config, environment.clone());
     let datasource = RdkafkaKafkaDataSource::from_input(&input).unwrap();
     let (finished, _wait_finished) = oneshot::channel();
@@ -192,7 +192,7 @@ async fn kafka_source_correlates_result_then_commits_and_ends() {
     let (finished, wait_finished) = oneshot::channel();
     let endpoint = make_rdkafka_kafka_endpoint_consumer(
         input,
-        KafkaEndpointConfig {
+        KafkaEndpointConfig { properties: Default::default(),
             enabled: true,
             id: 2,
             name: "orders topic".to_owned(),
@@ -204,7 +204,7 @@ async fn kafka_source_correlates_result_then_commits_and_ends() {
             consumer_group: "orders".to_owned(),
             replication_factor: 1,
         },
-        KafkaDataConnectorConfig {
+        KafkaDataConnectorConfig { properties: Default::default(),
             id: 4,
             name: "kafka".to_owned(),
             brokers: "localhost:9092".to_owned(),

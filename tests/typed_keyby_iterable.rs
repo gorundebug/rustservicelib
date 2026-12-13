@@ -29,7 +29,7 @@ impl KeyByFunction<u32, String, u32> for Key {
     async fn key_by(
         &self,
         context: MessageContext,
-        _stream: &dyn RuntimeStream,
+        _stream: &dyn servicelib::runtime::common::Stream,
         value: &u32,
         out: &impl Collect<KeyValue<String, u32>>,
     ) {
@@ -89,14 +89,14 @@ async fn typed_keyby_and_iterable_keep_live_streams_context_and_serde_in_every_c
                         RuntimeStreamConfig::from(key_config.clone()),
                         RuntimeStreamConfig::from(capture_config),
                     ],
-                    [PoolConfig {
+                    [PoolConfig { properties: Default::default(),
                         name: "worker".into(),
                         executors_count: 1,
                         queue_capacity: 0,
                     }],
                     [],
                     [],
-                    (1..4).map(|from| LinkConfig {
+                    (1..4).map(|from| LinkConfig { properties: Default::default(),
                         from,
                         to: from + 1,
                         call_semantics: semantics.clone(),
@@ -104,7 +104,7 @@ async fn typed_keyby_and_iterable_keep_live_streams_context_and_serde_in_every_c
                     }),
                 )
                 .unwrap(),
-            ));
+            )).expect("valid test configuration");
             let fifo = if mode == 3 {
                 let pool = TaskPool::new("worker", environment.clone()).unwrap();
                 environment.register_task_pool(pool.clone()).unwrap();
