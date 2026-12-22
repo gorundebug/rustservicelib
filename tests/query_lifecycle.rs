@@ -231,7 +231,7 @@ async fn query_end_does_not_wait_for_task_pool_downstream() {
             CallSemantics::FunctionCall, [],
             [RuntimeStreamConfig::from(config.clone()), RuntimeStreamConfig::from(MapStreamConfig::from(output))],
             [PoolConfig { properties: Default::default(),name: "results".into(), executors_count: 1, queue_capacity: 0}], [], [],
-            [LinkConfig { properties: Default::default(),from: 1, to: 2, call_semantics: CallSemantics::TaskPool {pool_name: "results".into()}, r#async: false}],
+            [LinkConfig { properties: Default::default(),from: 1, to: 2, call_semantics: CallSemantics::TaskPool {pool_name: "results".into()}, order: 0}],
         ).unwrap())).expect("valid test configuration");
         let pool = TaskPool::new("results", environment.clone()).unwrap();
         environment.register_task_pool(pool.clone()).unwrap();

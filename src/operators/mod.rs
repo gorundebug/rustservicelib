@@ -10,6 +10,7 @@ pub mod join;
 pub mod keyby;
 pub mod link;
 pub mod map;
+pub mod convert;
 pub mod merge;
 pub mod multijoin;
 pub mod process;
@@ -31,6 +32,7 @@ pub use join::{JoinFunction, JoinLink, JoinStream};
 pub use keyby::{KeyByFunction, KeyByStream};
 pub use link::LinkStream;
 pub use map::{MapFunction, MapStream};
+pub use convert::ConvertStream;
 pub use merge::MergeStream;
 pub use multijoin::{
     MultiJoinFunction, MultiJoinLinkStream, MultiJoinStream, downcast_join_values,

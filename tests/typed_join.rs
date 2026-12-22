@@ -31,7 +31,9 @@ impl JoinFunction<u32, u32, String, (u32, u32)> for Sum {
         left: Vec<u32>,
         right: Vec<String>,
         out: &impl Collect<(u32, u32)>,
+        error: Option<servicelib::runtime::environment::RuntimeError>,
     ) -> bool {
+        assert!(error.is_none());
         let sum = left.into_iter().sum::<u32>()
             + right
                 .into_iter()
@@ -54,7 +56,7 @@ fn environment(join_type: JoinType, ttl: Duration) -> (RuntimeEnvironment, JoinS
     let mut join = JoinStreamConfig {
         stream: StreamConfig::new(3, "join"),
         join_type,
-        join_storage: servicelib::api::JoinStorageType::HashMap,
+        join_storage: servicelib::runtime::config::JoinStorageGroup { hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}), ..Default::default() },
         ttl,
         renew_ttl: false,
     };
@@ -87,7 +89,7 @@ fn environment(join_type: JoinType, ttl: Duration) -> (RuntimeEnvironment, JoinS
 #[tokio::test]
 async fn typed_join_shares_state_between_inputs_and_preserves_public_entries() {
     tokio::time::timeout(Duration::from_secs(5), async {
-        let (environment, config) = environment(JoinType::Inner, Duration::ZERO);
+        let (environment, config) = environment(JoinType::Inner, Duration::from_secs(3600));
         let left = Stream::new(&StreamConfig::new(1, "left"), environment.clone());
         let right = Stream::new(&StreamConfig::new(2, "right"), environment.clone());
         let output = Stream::new(&config.stream, environment.clone());

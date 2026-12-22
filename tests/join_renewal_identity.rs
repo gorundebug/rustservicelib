@@ -11,7 +11,7 @@ use servicelib::{
 type Observation = (&'static str, String, Vec<Vec<u32>>);
 
 fn callback(label: &'static str, sender: mpsc::UnboundedSender<Observation>) -> JoinCallback<u32> {
-    Arc::new(move |context, _, values| {
+    Arc::new(move |context, _, values, _error| {
         let sender = sender.clone();
         async move {
             sender
@@ -76,7 +76,7 @@ async fn check_renewal_identity(context_deadline: bool) {
     )
     .await;
     // Cancel the still-pending entry before asserting on the old behavior.
-    let complete: JoinCallback<u32> = Arc::new(|_, _, _| async { true }.boxed());
+    let complete: JoinCallback<u32> = Arc::new(|_, _, _, _error| async { true }.boxed());
     store
         .join_value(second, 7, 2, Arc::new(30_u32), complete)
         .await;

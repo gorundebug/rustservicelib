@@ -32,15 +32,15 @@ pub(crate) enum StreamDispatch<T: Send + Sync + 'static> {
     Dynamic(Box<LinkCollector<T>>),
     Typed {
         collector: Arc<dyn crate::runtime::common::ErasedConsumer<T>>,
-        is_async: bool,
+        order: i32,
     },
 }
 
 impl<T: Send + Sync + 'static> StreamDispatch<T> {
-    pub(crate) fn is_async(&self) -> bool {
+    pub(crate) fn order(&self) -> i32 {
         match self {
-            Self::Dynamic(collector) => collector.is_async(),
-            Self::Typed { is_async, .. } => *is_async,
+            Self::Dynamic(collector) => collector.order(),
+            Self::Typed { order, .. } => *order,
         }
     }
 }
@@ -183,10 +183,6 @@ where
         C: Consumer<T> + 'static,
     {
         let semantics = self.inner.environment.call_semantics(self.id(), target_id);
-        let function_call_async = self
-            .inner
-            .environment
-            .function_call_async(self.id(), target_id);
         let consumer: Arc<dyn crate::runtime::common::ErasedConsumer<T>> = consumer;
         let collector: LinkCollector<T> = LinkCollector::new(
             consumer,
@@ -195,7 +191,6 @@ where
             self.id(),
             target_id,
             self.name(),
-            function_call_async,
         )?;
         self.inner
             .downstream
@@ -232,11 +227,10 @@ where
             self.id(),
             target_id,
             self.name(),
-            environment.function_call_async(self.id(), target_id),
         )?);
         let dispatch = StreamDispatch::Typed {
             collector: collector.clone(),
-            is_async: collector.is_async(),
+            order: collector.order(),
         };
         self.inner
             .downstream

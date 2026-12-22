@@ -31,7 +31,9 @@ impl MultiJoinFunction<u32, (u32, u32)> for Combine {
         key: u32,
         values: JoinValues,
         out: &impl Collect<(u32, u32)>,
+        error: Option<servicelib::runtime::environment::RuntimeError>,
     ) -> bool {
+        assert!(error.is_none());
         let left = downcast_join_values::<u32>(&values, 0);
         let middle = downcast_join_values::<String>(&values, 1);
         let right = downcast_join_values::<bool>(&values, 2);
@@ -60,7 +62,7 @@ impl Consumer<(u32, u32)> for Capture {
 fn environment(ttl: Duration) -> (RuntimeEnvironment, MultiJoinStreamConfig) {
     let mut config = MultiJoinStreamConfig {
         stream: StreamConfig::new(4, "multi"),
-        join_storage: servicelib::api::JoinStorageType::HashMap,
+        join_storage: servicelib::runtime::config::JoinStorageGroup { hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}), ..Default::default() },
         ttl,
         renew_ttl: false,
     };
@@ -92,7 +94,7 @@ fn environment(ttl: Duration) -> (RuntimeEnvironment, MultiJoinStreamConfig) {
 #[tokio::test]
 async fn typed_multijoin_preserves_slots_across_all_arrival_orders_and_concurrent_keys() {
     tokio::time::timeout(Duration::from_secs(5), async {
-        let (environment, config) = environment(Duration::ZERO);
+        let (environment, config) = environment(Duration::from_secs(3600));
         let left =
             Stream::<KeyValue<u32, u32>>::new(&StreamConfig::new(1, "left"), environment.clone());
         let middle = Stream::<KeyValue<u32, String>>::new(

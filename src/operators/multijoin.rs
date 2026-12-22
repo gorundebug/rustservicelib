@@ -13,8 +13,8 @@ use crate::runtime::{
     common::{Consumer, MessageContext, Payload},
     config::MultiJoinStreamConfig,
     datastruct::KeyValue,
-    environment::{RuntimeEnvironment, RuntimeResult},
-    store::{DynValue, HashMapJoinStorage, JoinCallback, JoinValues},
+    environment::{RuntimeEnvironment, RuntimeError, RuntimeResult},
+    store::{DynValue, JoinCallback, JoinValues, KeyedJoinStorage},
     stream::Stream,
 };
 
@@ -30,6 +30,7 @@ where
         key: K,
         values: JoinValues,
         out: &impl Collect<O>,
+        error: Option<RuntimeError>,
     ) -> impl std::future::Future<Output = bool> + Send;
 }
 
@@ -48,8 +49,10 @@ where
         key: K,
         values: JoinValues,
         out: &impl Collect<O>,
+        error: Option<RuntimeError>,
     ) -> impl std::future::Future<Output = bool> + Send {
-        self.as_ref().multi_join(context, stream, key, values, out)
+        self.as_ref()
+            .multi_join(context, stream, key, values, out, error)
     }
 }
 
@@ -77,7 +80,7 @@ where
     F: MultiJoinFunction<K, O> + 'static,
 {
     output: Stream<O>,
-    store: Arc<HashMapJoinStorage<K>>,
+    store: Arc<KeyedJoinStorage<K>>,
     function: Arc<F>,
     next_index: AtomicUsize,
 }
@@ -95,11 +98,14 @@ where
         context: MessageContext,
         key: K,
         values: JoinValues,
+        error: Option<RuntimeError>,
     ) -> bool {
-        if !values.first().is_some_and(|left| !left.is_empty()) {
+        if error.is_none() && !values.first().is_some_and(|left| !left.is_empty()) {
             return false;
         }
-        function.multi_join(context, output, key, values, out).await
+        function
+            .multi_join(context, output, key, values, out, error)
+            .await
     }
 
     fn make_callback<C>(
@@ -110,13 +116,21 @@ where
     where
         C: Collect<O> + Clone + 'static,
     {
-        Arc::new(move |context, key, values| {
+        Arc::new(move |context, key, values, error| {
             let output = output.clone();
             let collector = collector.clone();
             let function = Arc::clone(&function);
             async move {
-                Self::call_function(&output, function.as_ref(), &collector, context, key, values)
-                    .await
+                Self::call_function(
+                    &output,
+                    function.as_ref(),
+                    &collector,
+                    context,
+                    key,
+                    values,
+                    error,
+                )
+                .await
             }
             .boxed()
         })
@@ -139,13 +153,14 @@ where
                 index,
                 value,
                 callback,
-                |context, key, values| Self::call_function(
+                |context, key, values, error| Self::call_function(
                     &self.output,
                     self.function.as_ref(),
                     out,
                     context,
                     key,
-                    values
+                    values,
+                    error
                 )
             ),
             span,
@@ -180,17 +195,17 @@ where
     ) -> RuntimeResult<Arc<Self>> {
         let stream_id = config.stream.id;
         let stream_name = config.stream.name.clone();
-        let hashmap_storage = Arc::new(HashMapJoinStorage::from_stream(
+        let storage = Arc::new(KeyedJoinStorage::from_stream(
             environment.clone(),
             stream_id,
-        ));
-        hashmap_storage.configure_metrics(&environment, &stream_name)?;
-        environment.register_storage(hashmap_storage.clone());
+        )?);
+        storage.configure_metrics(&environment, &stream_name)?;
+        environment.register_storage(storage.clone());
         let output = Stream::new(&config.stream, environment);
         let function = Arc::new(function);
         Ok(Arc::new(Self {
             output,
-            store: hashmap_storage,
+            store: storage,
             function,
             next_index: AtomicUsize::new(1),
         }))
@@ -253,6 +268,8 @@ where
         V: Clone + Send + Sync + 'static,
         C: Collect<O> + Clone + 'static,
     {
+        self.store
+            .register_serializer(index, || self.output.environment().make_serde::<V>());
         let callback = Self::make_callback(
             self.output.clone(),
             collector.clone(),

@@ -7,8 +7,8 @@ use crate::runtime::{
     common::{Consumer, MessageContext, Payload},
     config::{JoinStreamConfig, JoinType},
     datastruct::KeyValue,
-    environment::RuntimeResult,
-    store::{DynValue, HashMapJoinStorage, JoinCallback, JoinValues},
+    environment::{RuntimeError, RuntimeResult},
+    store::{DynValue, JoinCallback, JoinValues, KeyedJoinStorage},
     stream::Stream,
 };
 
@@ -39,6 +39,7 @@ where
         left: Vec<L>,
         right: Vec<R>,
         out: &impl Collect<O>,
+        error: Option<RuntimeError>,
     ) -> impl std::future::Future<Output = bool> + Send;
 }
 
@@ -60,8 +61,10 @@ where
         left: Vec<L>,
         right: Vec<R>,
         out: &impl Collect<O>,
+        error: Option<RuntimeError>,
     ) -> impl std::future::Future<Output = bool> + Send {
-        self.as_ref().join(context, stream, key, left, right, out)
+        self.as_ref()
+            .join(context, stream, key, left, right, out, error)
     }
 }
 
@@ -77,7 +80,7 @@ where
     output: Stream<O>,
     collector: Collector<O, C>,
     function: Arc<F>,
-    store: Arc<HashMapJoinStorage<K>>,
+    store: Arc<KeyedJoinStorage<K>>,
     callback: JoinCallback<K>,
     _types: std::marker::PhantomData<fn(L, R, F)>,
 }
@@ -98,6 +101,7 @@ where
         context: MessageContext,
         key: K,
         values: JoinValues,
+        error: Option<RuntimeError>,
     ) -> bool {
         let join_type = match output.config().as_ref() {
             crate::runtime::config::RuntimeStreamConfig::Join(config) => config.join_type,
@@ -113,12 +117,14 @@ where
             JoinType::Outer => true,
             JoinType::Undefined => false,
         };
-        if !can_call {
+        if error.is_none() && !can_call {
             return false;
         }
         let left = downcast_values::<L>(&values, 0);
         let right = downcast_values::<R>(&values, 1);
-        function.join(context, output, key, left, right, out).await
+        function
+            .join(context, output, key, left, right, out, error)
+            .await
     }
 
     fn make_callback(
@@ -126,13 +132,21 @@ where
         collector: Collector<O, C>,
         function: Arc<F>,
     ) -> JoinCallback<K> {
-        Arc::new(move |context, key, values| {
+        Arc::new(move |context, key, values, error| {
             let output = output.clone();
             let collector = collector.clone();
             let function = Arc::clone(&function);
             async move {
-                Self::call_function(&output, function.as_ref(), &collector, context, key, values)
-                    .await
+                Self::call_function(
+                    &output,
+                    function.as_ref(),
+                    &collector,
+                    context,
+                    key,
+                    values,
+                    error,
+                )
+                .await
             }
             .boxed()
         })
@@ -147,13 +161,14 @@ where
                 index,
                 value,
                 Arc::clone(&self.callback),
-                |context, key, values| Self::call_function(
+                |context, key, values, error| Self::call_function(
                     &self.output,
                     self.function.as_ref(),
                     &self.collector,
                     context,
                     key,
-                    values
+                    values,
+                    error
                 )
             ),
             span,
@@ -200,12 +215,14 @@ where
     {
         let output = collector.stream().clone();
         let environment = output.environment();
-        let hashmap_storage = Arc::new(HashMapJoinStorage::from_stream(
+        let storage = Arc::new(KeyedJoinStorage::from_stream(
             environment.clone(),
             config.stream.id,
-        ));
-        hashmap_storage.configure_metrics(environment, &config.stream.name)?;
-        environment.register_storage(hashmap_storage.clone());
+        )?);
+        storage.register_serializer(0, || environment.make_serde::<L>());
+        storage.register_serializer(1, || environment.make_serde::<R>());
+        storage.configure_metrics(environment, &config.stream.name)?;
+        environment.register_storage(storage.clone());
         let function = Arc::new(function);
         let callback = JoinStream::<K, L, R, O, F, C>::make_callback(
             output.clone(),
@@ -216,7 +233,7 @@ where
             output,
             collector,
             function,
-            store: hashmap_storage,
+            store: storage,
             callback,
             _types: std::marker::PhantomData,
         }))

@@ -51,7 +51,7 @@ Generated services build their graph once during startup. Runtime requests then 
 
 | Semantics | Behavior |
 |---|---|
-| `FunctionCall` | Invoke the next consumer directly; the async flag controls branch ordering, not task spawning |
+| `FunctionCall` | Invoke the next consumer directly |
 | `TaskPool` | Schedule work on a named bounded worker pool |
 | `PriorityTaskPool` | Schedule work on a named pool using request priority |
 | `Parallel` | Dispatch independently through the Tokio runtime |

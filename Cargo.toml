@@ -10,7 +10,13 @@ repository = "https://github.com/gorundebug/rustservicelib"
 [lib]
 name = "servicelib"
 
+[features]
+rocksdb = ["dep:rocksdb"]
+
 [dependencies]
+rocksdb = { version = "=0.25.0", optional = true, default-features = false, features = ["lz4"] }
+aerospike = "=3.0.0"
+uuid = { version = "1", features = ["v4"] }
 aws-sdk-s3 = { version = "=1.160.0", features = ["behavior-version-latest"] }
 sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "chrono", "uuid", "rust_decimal", "bigdecimal", "json"] }
 arc-swap = "1.7"

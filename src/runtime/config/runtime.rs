@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::{HashMap, HashSet}, sync::Arc};
 
 use super::{
     CallSemantics, Config, LinkConfig, ModuleConfig, PoolConfig, RuntimeDataConnectorConfig,
@@ -10,7 +10,9 @@ static NEXT_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomic
 #[derive(Clone)]
 struct Generation(u64);
 impl Default for Generation {
-    fn default() -> Self { Self(NEXT_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1) }
+    fn default() -> Self {
+        Self(NEXT_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1)
+    }
 }
 
 #[derive(Clone, Default)]
@@ -33,8 +35,12 @@ pub struct RuntimeConfig {
 }
 
 impl RuntimeConfig {
-    pub fn properties(&self) -> &super::Properties { &self.properties }
-    pub fn generation(&self) -> u64 { self.generation.0 }
+    pub fn properties(&self) -> &super::Properties {
+        &self.properties
+    }
+    pub fn generation(&self) -> u64 {
+        self.generation.0
+    }
     pub fn with_default_call_semantics(default_call_semantics: CallSemantics) -> Self {
         Self {
             default_call_semantics,
@@ -98,6 +104,17 @@ impl RuntimeConfig {
                 .insert(service.name.clone(), service);
         }
         for stream in streams {
+            let ttl = match &stream {
+                RuntimeStreamConfig::Join(config) => { config.join_storage.validate()?; Some(config.ttl) },
+                RuntimeStreamConfig::MultiJoin(config) => { config.join_storage.validate()?; Some(config.ttl) },
+                _ => None,
+            };
+            if ttl.is_some_and(|ttl| ttl.is_zero()) {
+                return Err(RuntimeError::InvalidConfiguration(format!(
+                    "join {:?} requires a positive TTL",
+                    stream.stream().name
+                )));
+            }
             let id = stream.stream().id;
             let name = stream.stream().name.clone();
             if runtime.streams_by_id.contains_key(&id) {
@@ -122,7 +139,9 @@ impl RuntimeConfig {
             if let RuntimeDataConnectorConfig::PostgreSQLSQLx(config) = &connector {
                 config.validate()?;
             }
-            if let RuntimeDataConnectorConfig::S3AWS(config) = &connector { config.validate()?; }
+            if let RuntimeDataConnectorConfig::S3AWS(config) = &connector {
+                config.validate()?;
+            }
             let id = connector.id();
             let name = connector.name().to_owned();
             if runtime.data_connectors_by_id.contains_key(&id) {
@@ -138,7 +157,9 @@ impl RuntimeConfig {
             runtime.data_connectors_by_name.insert(name, connector);
         }
         for endpoint in endpoints {
-            if let RuntimeEndpointConfig::S3Query(config) = &endpoint { config.validate()?; }
+            if let RuntimeEndpointConfig::S3Query(config) = &endpoint {
+                config.validate()?;
+            }
             let id = endpoint.id();
             let name = endpoint.name().to_owned();
             if runtime.endpoints_by_id.contains_key(&id) {
@@ -183,7 +204,13 @@ impl RuntimeConfig {
             runtime.endpoints_by_id.insert(id, Arc::clone(&endpoint));
             runtime.endpoints_by_name.insert(name, endpoint);
         }
+        let mut orders = HashSet::new();
         for link in links {
+            if link.order < 0 || (link.order > 0 && (
+                !matches!(runtime.streams_by_id.get(&link.from).map(Arc::as_ref), Some(RuntimeStreamConfig::Split(_)))
+                || !orders.insert((link.from, link.order)))) {
+                return Err(RuntimeError::InvalidConfiguration("order must be a unique positive integer on an outgoing Split link".into()));
+            }
             let id = (link.from, link.to);
             if runtime.links.contains_key(&id) {
                 return Err(RuntimeError::InvalidConfiguration(format!(
@@ -217,7 +244,8 @@ impl RuntimeConfig {
                 .pools_by_name
                 .entry(pool_name.clone())
                 .or_insert_with(|| {
-                    Arc::new(PoolConfig { properties: Default::default(),
+                    Arc::new(PoolConfig {
+                        properties: Default::default(),
                         name: pool_name,
                         executors_count: 1,
                         queue_capacity: 0,
@@ -331,11 +359,13 @@ mod tests {
             [],
             [],
             [],
-            [RuntimeDataConnectorConfig::Cron(CronDataConnectorConfig { properties: Default::default(),
+            [RuntimeDataConnectorConfig::Cron(CronDataConnectorConfig {
+                properties: Default::default(),
                 id: 1,
                 name: "cron".to_owned(),
             })],
-            [RuntimeEndpointConfig::Cron(CronEndpointConfig { properties: Default::default(),
+            [RuntimeEndpointConfig::Cron(CronEndpointConfig {
+                properties: Default::default(),
                 id: 2,
                 name: "tick".to_owned(),
                 id_data_connector: 1,

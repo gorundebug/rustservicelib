@@ -13,6 +13,8 @@ mod loader;
 pub(crate) mod nats;
 pub use nats::{NatsDataConnectorConfig, NatsEndpointConfig};
 mod runtime;
+mod join_storage;
+pub use join_storage::{JoinStorageGroup, HashMapJoinStorageConfig, RocksDBJoinStorageConfig, AerospikeJoinStorageConfig};
 
 pub use loader::{Config, ConfigLoader};
 pub use runtime::RuntimeConfig;
@@ -626,6 +628,7 @@ impl From<CustomEndpointConfig> for RuntimeEndpointConfig {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub enum CallSemantics {
+    Inherited,
     #[default]
     FunctionCall,
     ParallelCall,
@@ -638,11 +641,6 @@ pub enum CallSemantics {
     },
 }
 
-impl CallSemantics {
-    pub fn is_async(&self) -> bool {
-        !matches!(self, Self::FunctionCall)
-    }
-}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct LinkConfig {
@@ -650,7 +648,7 @@ pub struct LinkConfig {
     pub to: i32,
     pub call_semantics: CallSemantics,
     #[serde(default)]
-    pub r#async: bool,
+    pub order: i32,
     #[serde(default, flatten)]
     pub properties: Properties,
 }
@@ -757,6 +755,7 @@ macro_rules! stream_config {
 }
 
 stream_config!(MapStreamConfig);
+stream_config!(ConvertStreamConfig);
 stream_config!(SubStreamConfig);
 stream_config!(FilterStreamConfig);
 stream_config!(FlatMapStreamConfig);
@@ -849,7 +848,8 @@ impl From<QueryStreamConfig> for StreamConfig {
 pub struct JoinStreamConfig {
     pub stream: StreamConfig,
     pub join_type: JoinType,
-    pub join_storage: api::JoinStorageType,
+    #[serde(rename = "joinStorage")]
+    pub join_storage: JoinStorageGroup,
     #[serde(with = "duration_millis")]
     pub ttl: std::time::Duration,
     pub renew_ttl: bool,
@@ -858,7 +858,8 @@ pub struct JoinStreamConfig {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MultiJoinStreamConfig {
     pub stream: StreamConfig,
-    pub join_storage: api::JoinStorageType,
+    #[serde(rename = "joinStorage")]
+    pub join_storage: JoinStorageGroup,
     #[serde(with = "duration_millis")]
     pub ttl: std::time::Duration,
     pub renew_ttl: bool,
@@ -869,6 +870,7 @@ pub enum RuntimeStreamConfig {
     Plain(StreamConfig),
     Error(StreamConfig),
     Map(MapStreamConfig),
+    Convert(ConvertStreamConfig),
     Filter(FilterStreamConfig),
     FlatMap(FlatMapStreamConfig),
     FlatMapIterable(FlatMapIterableStreamConfig),
@@ -893,6 +895,7 @@ impl RuntimeStreamConfig {
         match self {
             Self::Plain(config) | Self::Error(config) => config,
             Self::Map(config) => &config.stream,
+            Self::Convert(config) => &config.stream,
             Self::Filter(config) => &config.stream,
             Self::FlatMap(config) => &config.stream,
             Self::FlatMapIterable(config) => &config.stream,
@@ -925,6 +928,7 @@ impl RuntimeStreamConfig {
             Self::Plain(_) => api::TransformationType::Undefined,
             Self::Error(_) => api::TransformationType::Error,
             Self::Map(_) => api::TransformationType::Map,
+            Self::Convert(_) => api::TransformationType::Convert,
             Self::Filter(_) => api::TransformationType::Filter,
             Self::FlatMap(_) => api::TransformationType::FlatMap,
             Self::FlatMapIterable(_) => api::TransformationType::FlatMapIterable,
@@ -966,6 +970,7 @@ macro_rules! runtime_stream_from {
 }
 
 runtime_stream_from!(Map, MapStreamConfig);
+runtime_stream_from!(Convert, ConvertStreamConfig);
 runtime_stream_from!(Filter, FilterStreamConfig);
 runtime_stream_from!(FlatMap, FlatMapStreamConfig);
 runtime_stream_from!(FlatMapIterable, FlatMapIterableStreamConfig);
@@ -1072,7 +1077,7 @@ impl CustomEndpointConfig {
 }
 
 impl LinkConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["async", "callSemantics", "call_semantics", "from", "to"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["order", "callSemantics", "call_semantics", "from", "to"]); }
 }
 
 impl StreamConfig {

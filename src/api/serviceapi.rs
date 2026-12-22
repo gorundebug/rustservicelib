@@ -53,6 +53,7 @@ pub enum TransformationType {
     When = 17,
     SubStream = 18,
     Query = 19,
+    Convert = 20,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize_repr, Deserialize_repr)]
@@ -1379,6 +1380,46 @@ pub struct Service {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct HashMapJoinStorageSettings {
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RocksDBJoinStorageSettings {
+    #[serde(rename = "path", skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AerospikeJoinStorageSettings {
+    #[serde(rename = "hosts", skip_serializing_if = "Option::is_none")]
+    pub hosts: Option<String>,
+    #[serde(rename = "namespace", skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
+    #[serde(rename = "set", skip_serializing_if = "Option::is_none")]
+    pub set: Option<String>,
+    #[serde(rename = "username", skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    #[serde(rename = "password", skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+    #[serde(rename = "timeoutMs", skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JoinStorageSettings {
+    #[serde(rename = "hashMap", skip_serializing_if = "Option::is_none")]
+    pub hash_map: Option<HashMapJoinStorageSettings>,
+    #[serde(rename = "rocksdb", skip_serializing_if = "Option::is_none")]
+    pub rocksdb: Option<RocksDBJoinStorageSettings>,
+    #[serde(rename = "aerospike", skip_serializing_if = "Option::is_none")]
+    pub aerospike: Option<AerospikeJoinStorageSettings>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Pool {
     #[serde(rename = "name")]
     pub name: String,
@@ -1424,6 +1465,8 @@ pub struct Stream {
     pub join_type: Option<JoinType>,
     #[serde(rename = "joinStorage", skip_serializing_if = "Option::is_none")]
     pub join_storage: Option<JoinStorageType>,
+    #[serde(rename = "joinStorageConfig", skip_serializing_if = "Option::is_none")]
+    pub join_storage_config: Option<JoinStorageSettings>,
     #[serde(rename = "pattern", skip_serializing_if = "Option::is_none")]
     pub pattern: Option<ProcessPattern>,
     #[serde(rename = "xPos")]
@@ -1469,8 +1512,8 @@ pub struct Link {
     pub to: i64,
     #[serde(rename = "callSemantics")]
     pub call_semantics: CallSemantics,
-    #[serde(rename = "async", skip_serializing_if = "Option::is_none")]
-    pub r#async: Option<bool>,
+    #[serde(rename = "order", skip_serializing_if = "Option::is_none")]
+    pub order: Option<i64>,
     #[serde(rename = "poolName", skip_serializing_if = "Option::is_none")]
     pub pool_name: Option<String>,
     #[serde(rename = "priority", skip_serializing_if = "Option::is_none")]

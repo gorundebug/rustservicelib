@@ -58,6 +58,7 @@ where
     consumer: Arc<N>,
     value_type: PhantomData<fn(T)>,
     caller: Caller,
+    order: i32,
     from: String,
     to: String,
     pipeline: String,
@@ -69,7 +70,7 @@ where
 
 #[derive(Clone)]
 enum Caller {
-    FunctionCall(bool),
+    FunctionCall,
     ParallelCall,
     TaskPool(Arc<TaskPool>),
     PriorityTaskPool {
@@ -78,14 +79,6 @@ enum Caller {
     },
 }
 
-impl Caller {
-    fn is_async(&self) -> bool {
-        match self {
-            Self::FunctionCall(r#async) => *r#async,
-            _ => true,
-        }
-    }
-}
 
 pub trait Collect<T>: Send + Sync
 where
@@ -153,11 +146,6 @@ where
         &self.stream
     }
 
-    pub fn is_async(&self) -> bool {
-        self.stream
-            .link_collector()
-            .is_some_and(|link| link.is_async())
-    }
 
     pub fn collect(
         &self,
@@ -243,10 +231,9 @@ where
         source_id: i32,
         target_id: i32,
         source_name: String,
-        function_call_async: bool,
     ) -> RuntimeResult<Self> {
         let caller = match call_semantics.clone() {
-            CallSemantics::FunctionCall => Caller::FunctionCall(function_call_async),
+            CallSemantics::Inherited | CallSemantics::FunctionCall => Caller::FunctionCall,
             CallSemantics::ParallelCall => Caller::ParallelCall,
             CallSemantics::TaskPool { pool_name } => {
                 Caller::TaskPool(environment.task_pool(&pool_name)?)
@@ -299,6 +286,7 @@ where
             consumer,
             value_type: PhantomData,
             caller,
+            order: environment.runtime_config().link(source_id, target_id).map_or(0, |link| link.order),
             from,
             to,
             pipeline,
@@ -309,9 +297,8 @@ where
         })
     }
 
-    pub fn is_async(&self) -> bool {
-        self.caller.is_async()
-    }
+
+    pub(crate) fn order(&self) -> i32 { self.order }
 
     fn start_span(
         &self,
@@ -393,7 +380,7 @@ where
             counter.inc();
         }
         match &self.caller {
-            Caller::FunctionCall(_) => {
+            Caller::FunctionCall => {
                 let (context, span) = self.start_span(context, None, None);
                 // Keep the concrete consumer type, but do not embed its entire
                 // continuation in every upstream future. This remains a direct
@@ -497,17 +484,5 @@ where
         payload: Payload<T>,
     ) -> impl std::future::Future<Output = ()> + Send {
         self.out_payload(context, payload)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Caller;
-
-    #[test]
-    fn function_call_async_flag_only_changes_caller_metadata() {
-        assert!(!Caller::FunctionCall(false).is_async());
-        assert!(Caller::FunctionCall(true).is_async());
-        assert!(Caller::ParallelCall.is_async());
     }
 }

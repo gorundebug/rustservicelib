@@ -175,7 +175,7 @@ async fn heterogeneous_split_preserves_order_and_sequential_completion_for_every
                     from: 2,
                     to: index + 3,
                     call_semantics: CallSemantics::FunctionCall,
-                    r#async: flags & (1 << index) != 0,
+                    order: if flags & (1 << index) != 0 { index + 1 } else { 0 },
                 }),
             )
             .unwrap(),

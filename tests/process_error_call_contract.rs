@@ -92,7 +92,7 @@ impl Consumer<i32> for SuccessObserver {
 async fn error_branch_obeys_its_link_mode_and_keeps_typed_failure() {
     tokio::time::timeout(Duration::from_secs(10), async {
         for typed in [false, true] {
-            for mode in 0..3 {
+            for mode in [0, 2] {
                 for cancel in [false, true] {
                     let root_config = MapStreamConfig::from(StreamConfig::new(1, "Root"));
                     let mut process_config = StreamConfig::new(2, "Process");
@@ -124,7 +124,7 @@ async fn error_branch_obeys_its_link_mode_and_keeps_typed_failure() {
                                 } else {
                                     CallSemantics::FunctionCall
                                 },
-                                r#async: mode == 1,
+                                order: 0,
                             }],
                         )
                         .unwrap(),

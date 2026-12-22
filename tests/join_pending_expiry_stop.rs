@@ -24,7 +24,7 @@ async fn accepted_expiry(stop_before_cancel: bool, drop_owner: bool) {
     let callback: JoinCallback<u32> = {
         let calls = calls.clone();
         let completed = completed.clone();
-        Arc::new(move |context, _, values| {
+        Arc::new(move |context, _, values, _error| {
             let calls = calls.clone();
             let completed = completed.clone();
             async move {
@@ -92,12 +92,12 @@ async fn accepted_context_expiry_owns_storage_until_completion() {
 
 #[tokio::test]
 async fn stopped_storage_preserves_join_completion_and_reuse() {
-    for ttl in [Duration::ZERO, Duration::from_secs(3600)] {
+    for ttl in [Duration::from_secs(30), Duration::from_secs(3600)] {
         let store = HashMapJoinStorage::<u32>::new(ttl, false);
         let calls = Arc::new(AtomicUsize::new(0));
         let callback: JoinCallback<u32> = {
             let calls = calls.clone();
-            Arc::new(move |_, _, values| {
+            Arc::new(move |_, _, values, _error| {
                 let calls = calls.clone();
                 async move {
                     calls.fetch_add(1, Ordering::SeqCst);
@@ -181,7 +181,7 @@ async fn configured_ttl_survives_stop_and_external_owner_drop() {
     let callback: JoinCallback<u32> = {
         let completed = completed.clone();
         let calls = calls.clone();
-        Arc::new(move |_, _, values| {
+        Arc::new(move |_, _, values, _error| {
             let completed = completed.clone();
             let calls = calls.clone();
             async move {

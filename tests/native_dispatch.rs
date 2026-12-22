@@ -45,7 +45,6 @@ impl<N: Collect<Vec<u8>> + 'static> Consumer<Vec<u8>> for Forward<N> {
 
 fn setup(
     semantics: CallSemantics,
-    asynchronous: bool,
 ) -> (RuntimeEnvironment, [Stream<Vec<u8>>; 3]) {
     let environment = RuntimeEnvironment::default();
     let configs = std::array::from_fn::<_, 3, _>(|index| {
@@ -72,7 +71,7 @@ fn setup(
                 from: 1,
                 to: 2,
                 call_semantics: semantics,
-                r#async: asynchronous,
+                order: 0,
             }],
         )
         .unwrap(),
@@ -83,7 +82,7 @@ fn setup(
 
 #[tokio::test]
 async fn every_stream_handle_stays_connected_to_the_same_typed_route() {
-    let (environment, [source, middle, _end]) = setup(CallSemantics::FunctionCall, false);
+    let (environment, [source, middle, _end]) = setup(CallSemantics::FunctionCall);
     let saved_source = source.clone();
     let saved_middle = middle.clone();
     let (sender, mut receiver) = mpsc::unbounded_channel();
@@ -99,7 +98,6 @@ async fn every_stream_handle_stays_connected_to_the_same_typed_route() {
         &middle.get_serde(),
         &typed_middle.stream().get_serde()
     ));
-    assert!(!typed_source.is_async());
     typed_source
         .out(MessageContext::new().with_stream_id("typed"), vec![1])
         .await;
@@ -153,7 +151,7 @@ async fn every_stream_handle_stays_connected_to_the_same_typed_route() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn typed_and_dynamic_entries_preserve_context_and_payload_across_all_schedulers() {
-    for mode in 0..5 {
+    for mode in [0, 2, 3, 4] {
         let semantics = match mode {
             0 | 1 => CallSemantics::FunctionCall,
             2 => CallSemantics::ParallelCall,
@@ -165,7 +163,7 @@ async fn typed_and_dynamic_entries_preserve_context_and_payload_across_all_sched
                 priority: 3,
             },
         };
-        let (environment, [source, middle, _end]) = setup(semantics, mode == 1);
+        let (environment, [source, middle, _end]) = setup(semantics);
         let pool = if mode == 3 {
             let pool = TaskPool::new("worker", environment.clone()).unwrap();
             environment.register_task_pool(pool.clone()).unwrap();
@@ -191,7 +189,6 @@ async fn typed_and_dynamic_entries_preserve_context_and_payload_across_all_sched
         let typed = source
             .try_set_typed_consumer(Arc::new(Forward(typed_middle)), 2)
             .unwrap();
-        assert_eq!(typed.is_async(), mode != 0);
         environment.build_runtime_streams().unwrap();
         let bytes = Arc::new(vec![7; 1024 * 1024]);
         let deadline = Instant::now() + Duration::from_secs(10);

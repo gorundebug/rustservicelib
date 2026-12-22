@@ -14,7 +14,7 @@ async fn completed_join_releases_values_and_callback_before_ttl() {
     let payload_lifetime = Arc::downgrade(&payload);
     let callback_state = Arc::new(String::from("callback-owned request state"));
     let callback_lifetime = Arc::downgrade(&callback_state);
-    let pending: JoinCallback<u32> = Arc::new(move |_context, _key, _values| {
+    let pending: JoinCallback<u32> = Arc::new(move |_context, _key, _values, _error| {
         let state = callback_state.clone();
         async move {
             assert!(!state.is_empty());
@@ -29,7 +29,7 @@ async fn completed_join_releases_values_and_callback_before_ttl() {
     );
     assert_eq!(store.len().await, 1);
 
-    let complete: JoinCallback<u32> = Arc::new(|_context, _key, values| {
+    let complete: JoinCallback<u32> = Arc::new(|_context, _key, values, _error| {
         async move {
             assert_eq!(values[0].len(), 1);
             assert_eq!(values[1].len(), 1);

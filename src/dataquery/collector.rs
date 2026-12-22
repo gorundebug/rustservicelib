@@ -15,7 +15,6 @@ impl<T: Send + Sync + 'static> Collector<T> {
         Self { inner: crate::runtime::collector::Collector::from_stream(stream), results, invocation }
     }
     pub fn stream(&self) -> &Stream<T> { self.inner.stream() }
-    pub fn is_async(&self) -> bool { self.inner.is_async() }
     pub async fn collect(&self, _context: MessageContext, value: T) {
         if let Some(counter) = &self.results { counter.inc(); }
         self.inner.collect(self.invocation.clone(), value).await;

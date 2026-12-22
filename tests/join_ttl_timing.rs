@@ -30,7 +30,7 @@ async fn ttl_includes_time_spent_in_the_initial_callback() {
         let entered = entered.clone();
         let release = release.clone();
         let expired = expired.clone();
-        Arc::new(move |_, _, values| {
+        Arc::new(move |_, _, values, _error| {
             let calls = calls.clone();
             let entered = entered.clone();
             let release = release.clone();
@@ -86,7 +86,7 @@ async fn renewed_ttl_does_not_expire_at_the_original_deadline() {
     let (expired, mut receiver) = mpsc::unbounded_channel();
     let callback: JoinCallback<u32> = {
         let calls = calls.clone();
-        Arc::new(move |_, _, values| {
+        Arc::new(move |_, _, values, _error| {
             let calls = calls.clone();
             let expired = expired.clone();
             async move {

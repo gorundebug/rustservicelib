@@ -86,7 +86,7 @@ impl Consumer<i32> for Branch {
 }
 
 #[tokio::test]
-async fn split_dispatches_parallel_branch_before_awaiting_direct_branch() {
+async fn split_dispatches_parallel_branch_in_configured_order() {
     let environment = environment(
         RuntimeStreamConfig::Split(StreamConfig::new(2, "Split").into()),
         vec![
@@ -94,13 +94,13 @@ async fn split_dispatches_parallel_branch_before_awaiting_direct_branch() {
                 from: 2,
                 to: 3,
                 call_semantics: CallSemantics::FunctionCall,
-                r#async: false,
+                order: 2,
             },
             LinkConfig { properties: Default::default(),
                 from: 2,
                 to: 4,
                 call_semantics: CallSemantics::ParallelCall,
-                r#async: false,
+                order: 1,
             },
         ],
     );

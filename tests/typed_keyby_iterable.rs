@@ -62,7 +62,7 @@ fn config(id: i32, source: i32) -> StreamConfig {
 #[tokio::test]
 async fn typed_keyby_and_iterable_keep_live_streams_context_and_serde_in_every_call_mode() {
     tokio::time::timeout(Duration::from_secs(10), async {
-        for mode in 0..5 {
+        for mode in [0, 2, 3, 4] {
             let root_config = MapStreamConfig::from(config(1, 0));
             let iterable_config = FlatMapIterableStreamConfig::from(config(2, 1));
             let key_config = KeyByStreamConfig::from(config(3, 2));
@@ -100,7 +100,7 @@ async fn typed_keyby_and_iterable_keep_live_streams_context_and_serde_in_every_c
                         from,
                         to: from + 1,
                         call_semantics: semantics.clone(),
-                        r#async: mode == 1,
+                        order: 0,
                     }),
                 )
                 .unwrap(),

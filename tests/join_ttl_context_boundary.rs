@@ -26,7 +26,7 @@ async fn renewal_preserves_the_absolute_context_deadline() {
     let (sender, mut receiver) = mpsc::unbounded_channel();
     let callback: JoinCallback<u32> = {
         let calls = calls.clone();
-        Arc::new(move |context, _, values| {
+        Arc::new(move |context, _, values, _error| {
             let calls = calls.clone();
             let sender = sender.clone();
             async move {
@@ -68,7 +68,7 @@ async fn cancelling_a_context_after_renewal_still_delivers_expiry() {
     let (sender, mut receiver) = mpsc::unbounded_channel();
     let callback: JoinCallback<u32> = {
         let calls = calls.clone();
-        Arc::new(move |context, _, _| {
+        Arc::new(move |context, _, _, _error| {
             let calls = calls.clone();
             let sender = sender.clone();
             async move {

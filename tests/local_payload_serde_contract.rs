@@ -103,7 +103,7 @@ fn config(id: i32, source: i32) -> StreamConfig {
 async fn local_links_preserve_large_payload_and_do_not_invoke_serde() {
     tokio::time::timeout(Duration::from_secs(10), async {
         for custom_serde in [false, true] {
-            for mode in 0..5 {
+            for mode in [0, 2, 3, 4] {
                 let root_config = MapStreamConfig::from(config(1, 0));
                 let split_config = SplitStreamConfig::from(config(2, 1));
                 let left_config = FilterStreamConfig::from(config(3, 2));
@@ -152,7 +152,7 @@ async fn local_links_preserve_large_payload_and_do_not_invoke_serde() {
                             from: 2,
                             to,
                             call_semantics: semantics.clone(),
-                            r#async: mode == 1,
+                            order: 0,
                         }),
                     )
                     .unwrap(),

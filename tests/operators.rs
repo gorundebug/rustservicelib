@@ -109,23 +109,23 @@ impl Consumer<i32> for OrderedDirectConsumer {
 }
 
 #[tokio::test]
-async fn split_function_call_async_only_reorders_direct_awaited_branches() {
-    for first_async in [false, true] {
+async fn split_order_reorders_direct_awaited_branches() {
+    for first_ordered in [false, true] {
         let links = vec![
             LinkConfig { properties: Default::default(),
                 from: 2,
                 to: 3,
                 call_semantics: CallSemantics::FunctionCall,
-                r#async: first_async,
+                order: if first_ordered { 1 } else { 2 },
             },
             LinkConfig { properties: Default::default(),
                 from: 2,
                 to: 4,
                 call_semantics: CallSemantics::FunctionCall,
-                r#async: !first_async,
+                order: if first_ordered { 2 } else { 1 },
             },
         ];
-        let environment = test_environment(Vec::new(), links);
+        let environment = test_environment(vec![RuntimeStreamConfig::Split(StreamConfig::new(2, "Split").into())], links);
         let input = servicelib::operators::InputStream::<i32, (), ()>::new(
             &InputStreamConfig {
                 stream: StreamConfig::new(1, "Input"),
@@ -152,7 +152,7 @@ async fn split_function_call_async_only_reorders_direct_awaited_branches() {
 
         input.consume(MessageContext::new(), 42).await;
 
-        let (early, late) = if first_async {
+        let (early, late) = if first_ordered {
             ("first", "second")
         } else {
             ("second", "first")
@@ -432,6 +432,17 @@ async fn link_stream_can_bind_its_source_after_graph_construction() {
 }
 
 #[tokio::test]
+async fn convert_emits_native_converted_value() {
+    let environment = test_environment(Vec::new(), Vec::new());
+    let source = Stream::new(&StreamConfig::new(1, "Input"), environment);
+    let converted = source.convert::<u64>(&StreamConfig::new(2, "Convert").into()).unwrap();
+    let capture = Arc::new(Capture::default());
+    converted.set_consumer(Arc::clone(&capture), 3);
+    source.emit(MessageContext::new(), Payload::new(42u32)).await;
+    assert_eq!(*capture.0.lock().unwrap()[0].1, 42u64);
+}
+
+#[tokio::test]
 async fn flat_map_iterable_needs_no_user_function_like_go() {
     let environment = test_environment(Vec::new(), Vec::new());
     let source = Stream::new(&StreamConfig::new(1, "Input"), environment);
@@ -464,13 +475,13 @@ async fn split_shares_payload_and_dispatches_async_branch_first() {
                 from: 2,
                 to: 3,
                 call_semantics: CallSemantics::ParallelCall,
-                r#async: false,
+                order: 0,
             },
             LinkConfig { properties: Default::default(),
                 from: 2,
                 to: 4,
                 call_semantics: CallSemantics::FunctionCall,
-                r#async: false,
+                order: 0,
             },
         ],
     );
@@ -627,7 +638,9 @@ impl JoinFunction<String, i32, i32, i32> for SumJoin {
         left: Vec<i32>,
         right: Vec<i32>,
         out: &impl servicelib::runtime::collector::Collect<i32>,
+        error: Option<servicelib::runtime::environment::RuntimeError>,
     ) -> bool {
+        assert!(error.is_none());
         out.emit(
             context,
             Payload::new(left.iter().sum::<i32>() + right.iter().sum::<i32>()),
@@ -640,7 +653,7 @@ impl JoinFunction<String, i32, i32, i32> for SumJoin {
 #[tokio::test]
 async fn inner_join_waits_for_both_sides_and_removes_processed_key() {
     let join_config = JoinStreamConfig {
-        join_storage: servicelib::api::JoinStorageType::HashMap,
+        join_storage: servicelib::runtime::config::JoinStorageGroup { hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}), ..Default::default() },
         stream: StreamConfig::new(3, "Join"),
         join_type: JoinType::Inner,
         ttl: Duration::from_secs(1),
@@ -689,7 +702,9 @@ impl JoinFunction<String, i32, i32, usize> for EmitOnExpiry {
         _left: Vec<i32>,
         _right: Vec<i32>,
         out: &impl servicelib::runtime::collector::Collect<usize>,
+        error: Option<servicelib::runtime::environment::RuntimeError>,
     ) -> bool {
+        assert!(error.is_none());
         let call = {
             let mut calls = self.calls.lock().unwrap();
             *calls += 1;
@@ -707,7 +722,7 @@ impl JoinFunction<String, i32, i32, usize> for EmitOnExpiry {
 #[tokio::test]
 async fn join_invokes_the_same_callback_when_ttl_expires() {
     let join_config = JoinStreamConfig {
-        join_storage: servicelib::api::JoinStorageType::HashMap,
+        join_storage: servicelib::runtime::config::JoinStorageGroup { hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}), ..Default::default() },
         stream: StreamConfig::new(3, "Join"),
         join_type: JoinType::Outer,
         ttl: Duration::from_millis(10),
@@ -751,7 +766,9 @@ impl MultiJoinFunction<String, String> for ThreeWayJoin {
         key: String,
         values: JoinValues,
         out: &impl servicelib::runtime::collector::Collect<String>,
+        error: Option<servicelib::runtime::environment::RuntimeError>,
     ) -> bool {
+        assert!(error.is_none());
         let left = downcast_join_values::<i32>(&values, 0);
         let names = downcast_join_values::<String>(&values, 1);
         let enabled = downcast_join_values::<bool>(&values, 2);
@@ -770,7 +787,7 @@ impl MultiJoinFunction<String, String> for ThreeWayJoin {
 #[tokio::test]
 async fn multi_join_accepts_heterogeneous_typed_inputs() {
     let join_config = MultiJoinStreamConfig {
-        join_storage: servicelib::api::JoinStorageType::HashMap,
+        join_storage: servicelib::runtime::config::JoinStorageGroup { hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}), ..Default::default() },
         stream: StreamConfig::new(4, "MultiJoin"),
         ttl: Duration::from_secs(1),
         renew_ttl: false,

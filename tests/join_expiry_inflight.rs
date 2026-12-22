@@ -27,7 +27,7 @@ async fn check_expiry_callback_lifetime(stop_during_callback: bool) {
         let entered = entered.clone();
         let release = release.clone();
         let finished = finished.clone();
-        Arc::new(move |_context, _key, values| {
+        Arc::new(move |_context, _key, values, _error| {
             let calls = calls.clone();
             let entered = entered.clone();
             let release = release.clone();
@@ -66,7 +66,7 @@ async fn check_expiry_callback_lifetime(stop_during_callback: bool) {
         store.stop(MessageContext::new()).await;
         assert_eq!(store.len().await, 1, "active expiry owns removal, not stop");
     } else {
-        let replacement: JoinCallback<u32> = Arc::new(|_context, _key, values| {
+        let replacement: JoinCallback<u32> = Arc::new(|_context, _key, values, _error| {
             async move {
                 assert_eq!(values[0].len(), 1);
                 assert_eq!(*values[0][0].downcast_ref::<u32>().unwrap(), 20);
@@ -110,7 +110,7 @@ async fn check_expiry_callback_lifetime(stop_during_callback: bool) {
 
     if !stop_during_callback {
         assert_eq!(store.len().await, 1, "old expiry deleted the replacement");
-        let complete: JoinCallback<u32> = Arc::new(|_context, _key, values| {
+        let complete: JoinCallback<u32> = Arc::new(|_context, _key, values, _error| {
             async move {
                 assert_eq!(*values[0][0].downcast_ref::<u32>().unwrap(), 20);
                 assert_eq!(*values[1][0].downcast_ref::<u32>().unwrap(), 30);

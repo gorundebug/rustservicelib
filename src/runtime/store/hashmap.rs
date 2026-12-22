@@ -10,11 +10,12 @@ use std::{
 
 use async_trait::async_trait;
 use tokio::{
-    sync::Mutex,
+    sync::{Mutex, RwLock},
     time::{Instant, sleep_until},
 };
 use tokio_util::sync::CancellationToken;
 
+use super::join_payload::{JoinCodecs, JoinPayload, make_payload, storage_error};
 use super::{DynValue, JoinCallback, JoinStorage, JoinValues, Storage};
 use crate::runtime::{
     common::MessageContext,
@@ -26,6 +27,8 @@ use crate::runtime::{
 
 struct Item<K> {
     values: JoinValues,
+    payload_id: String,
+    payload_saved: bool,
     processed: bool,
     generation: u64,
     context: MessageContext,
@@ -56,17 +59,22 @@ impl<K> Entry<K> {
     }
 }
 
-struct HashMapJoinStorageInner<K> {
+struct KeyedJoinStorageInner<K> {
     items: Mutex<HashMap<K, Arc<Entry<K>>>>,
     config: Arc<dyn Fn() -> (Duration, bool) + Send + Sync>,
     stopped: AtomicBool,
     started: AtomicBool,
     metrics: OnceLock<Option<HashMapJoinStorageMetrics>>,
+    scope: &'static str,
+    payload: Option<Arc<dyn JoinPayload>>,
+    codecs: JoinCodecs,
+    native_operations: RwLock<()>,
 }
 
 struct HashMapJoinStorageMetrics {
     count: Int64Gauge,
     evictions_total: Int64Counter,
+    errors_total: Int64Counter,
 }
 
 /// Per-key serialized state used by Join and MultiJoin.
@@ -74,11 +82,13 @@ struct HashMapJoinStorageMetrics {
 /// The behavior follows Go's `HashMapJoinStorage`: indexed value lists,
 /// callback serialization per key, callback-driven removal, TTL callback, and
 /// context-deadline replacement of configured TTL.
-pub struct HashMapJoinStorage<K> {
-    inner: Arc<HashMapJoinStorageInner<K>>,
+pub struct KeyedJoinStorage<K> {
+    inner: Arc<KeyedJoinStorageInner<K>>,
 }
 
-impl<K> Clone for HashMapJoinStorage<K> {
+pub type HashMapJoinStorage<K> = KeyedJoinStorage<K>;
+
+impl<K> Clone for KeyedJoinStorage<K> {
     fn clone(&self) -> Self {
         Self {
             inner: Arc::clone(&self.inner),
@@ -86,7 +96,7 @@ impl<K> Clone for HashMapJoinStorage<K> {
     }
 }
 
-impl<K> HashMapJoinStorage<K>
+impl<K> KeyedJoinStorage<K>
 where
     K: Clone + Eq + Hash + Send + Sync + 'static,
 {
@@ -94,31 +104,87 @@ where
         Self::with_config(move || (ttl, renew_ttl))
     }
 
-    pub fn from_stream(environment: RuntimeEnvironment, stream_id: i32) -> Self {
-        Self::with_config(move || {
-            let Some(config) = environment.stream_config(stream_id) else {
-                return (Duration::ZERO, false);
-            };
-            match config.as_ref() {
-                crate::runtime::config::RuntimeStreamConfig::Join(config) => {
-                    (config.ttl, config.renew_ttl)
-                }
-                crate::runtime::config::RuntimeStreamConfig::MultiJoin(config) => {
-                    (config.ttl, config.renew_ttl)
-                }
-                _ => (Duration::ZERO, false),
+    pub(crate) fn from_stream(
+        environment: RuntimeEnvironment,
+        stream_id: i32,
+    ) -> RuntimeResult<Self> {
+        let config = environment.stream_config(stream_id).ok_or_else(|| {
+            RuntimeError::InvalidConfiguration(format!("missing join stream {stream_id}"))
+        })?;
+        let (storage, ttl) = match config.as_ref() {
+            crate::runtime::config::RuntimeStreamConfig::Join(config) => {
+                (&config.join_storage, config.ttl)
             }
-        })
+            crate::runtime::config::RuntimeStreamConfig::MultiJoin(config) => {
+                (&config.join_storage, config.ttl)
+            }
+            _ => {
+                return Err(RuntimeError::InvalidConfiguration(format!(
+                    "stream {stream_id} is not a join"
+                )));
+            }
+        };
+        if ttl.is_zero() {
+            return Err(RuntimeError::InvalidConfiguration(format!(
+                "join {:?} requires a positive TTL",
+                config.stream().name
+            )));
+        }
+        let (scope, payload) = make_payload(
+            storage,
+            &environment.service_name(),
+            &config.stream().name,
+        )?;
+        Ok(Self::with_payload(
+            move || {
+                let Some(config) = environment.stream_config(stream_id) else {
+                    return (Duration::ZERO, false);
+                };
+                match config.as_ref() {
+                    crate::runtime::config::RuntimeStreamConfig::Join(config) => {
+                        (config.ttl, config.renew_ttl)
+                    }
+                    crate::runtime::config::RuntimeStreamConfig::MultiJoin(config) => {
+                        (config.ttl, config.renew_ttl)
+                    }
+                    _ => (Duration::ZERO, false),
+                }
+            },
+            scope,
+            payload,
+        ))
+    }
+
+    pub(crate) fn register_serializer<T: Send + Sync + 'static>(
+        &self,
+        index: usize,
+        serde: impl FnOnce() -> Arc<dyn crate::runtime::serde::StreamSerde<T>>,
+    ) {
+        if self.inner.payload.is_some() {
+            self.inner.codecs.register(index, serde());
+        }
     }
 
     fn with_config(config: impl Fn() -> (Duration, bool) + Send + Sync + 'static) -> Self {
+        Self::with_payload(config, "hashmap", None)
+    }
+
+    fn with_payload(
+        config: impl Fn() -> (Duration, bool) + Send + Sync + 'static,
+        scope: &'static str,
+        payload: Option<Arc<dyn JoinPayload>>,
+    ) -> Self {
         Self {
-            inner: Arc::new(HashMapJoinStorageInner {
+            inner: Arc::new(KeyedJoinStorageInner {
                 items: Mutex::new(HashMap::new()),
                 config: Arc::new(config),
                 stopped: AtomicBool::new(false),
                 started: AtomicBool::new(false),
                 metrics: OnceLock::new(),
+                scope,
+                payload,
+                codecs: JoinCodecs::default(),
+                native_operations: RwLock::new(()),
             }),
         }
     }
@@ -136,7 +202,7 @@ where
             return Ok(());
         }
         let scope = environment.metrics().scope(
-            "hashmap_join_storage",
+            &format!("{}_join_storage", self.inner.scope),
             [
                 ("service".to_owned(), environment.service_name()),
                 ("name".to_owned(), name.to_owned()),
@@ -155,12 +221,17 @@ where
                 "Total number of items evicted from join storage by TTL",
                 Labels::new(),
             )?,
+            errors_total: scope.counter(
+                "errors_total",
+                "Join storage operation failures",
+                Labels::new(),
+            )?,
         }));
         Ok(())
     }
 
     fn arm_expiry(
-        store: Arc<HashMapJoinStorageInner<K>>,
+        store: Arc<KeyedJoinStorageInner<K>>,
         key: K,
         item: Arc<Entry<K>>,
         generation: u64,
@@ -170,7 +241,7 @@ where
     ) {
         tokio::spawn(async move {
             let mut deadline = deadline;
-            let (callback, callback_context, values) = loop {
+            let (callback, callback_context, values, _admission) = loop {
                 // An accepted timer is not replaced on renewal. At its next
                 // wake it observes an extended logical deadline, like Go's
                 // AfterFunc. A shorter/zero TTL does not move that wake early.
@@ -186,6 +257,15 @@ where
                     } => {},
                 }
 
+                let admission = if store.payload.is_some() {
+                    let guard = store.native_operations.read().await;
+                    if store.stopped.load(Ordering::Acquire) {
+                        return;
+                    }
+                    Some(guard)
+                } else {
+                    None
+                };
                 let mut item_guard = item.state.lock().await;
                 if item_guard.processed || item_guard.generation != generation {
                     return;
@@ -199,13 +279,27 @@ where
                 }
                 item_guard.processed = true;
                 item_guard.expiry = None;
+                let values = store.read_values(&item_guard).await;
+                let values = match store.delete_values(&mut item_guard).await {
+                    Ok(()) => values,
+                    Err(error) => Err(error),
+                };
                 break (
                     Arc::clone(&item_guard.callback),
                     item_guard.context.clone(),
-                    item_guard.values.clone(),
+                    values,
+                    admission,
                 );
             };
-            callback(callback_context, key.clone(), values).await;
+            match values {
+                Ok(values) => {
+                    callback(callback_context, key.clone(), values, None).await;
+                }
+                Err(error) => {
+                    store.report_error(&error);
+                    callback(callback_context, key.clone(), Vec::new(), Some(error)).await;
+                }
+            }
 
             let mut items = store.items.lock().await;
             if items
@@ -235,7 +329,7 @@ where
     }
 }
 
-impl<K> HashMapJoinStorage<K>
+impl<K> KeyedJoinStorage<K>
 where
     K: Clone + Eq + Hash + Send + Sync + 'static,
 {
@@ -249,9 +343,21 @@ where
         invoke: C,
     ) -> bool
     where
-        C: Fn(MessageContext, K, JoinValues) -> Fut + Send,
+        C: Fn(MessageContext, K, JoinValues, Option<RuntimeError>) -> Fut + Send,
         Fut: std::future::Future<Output = bool> + Send,
     {
+        let _admission = if self.inner.payload.is_some() {
+            let guard = self.inner.native_operations.read().await;
+            if self.inner.stopped.load(Ordering::Acquire) {
+                let error = storage_error("join storage stopped");
+                self.inner.report_error(&error);
+                invoke(context, key, Vec::new(), Some(error)).await;
+                return false;
+            }
+            Some(guard)
+        } else {
+            None
+        };
         // Snapshot invocation settings once, before possible contention, as
         // Go's JoinValue does. Reloads affect subsequent invocations.
         let (configured_ttl, renew_ttl) = (self.inner.config)();
@@ -259,6 +365,12 @@ where
             .deadline()
             .map(|deadline| deadline.saturating_duration_since(Instant::now()))
             .unwrap_or(configured_ttl);
+        if effective_ttl.is_zero() {
+            let error = storage_error("Join requires a live context deadline or positive TTL");
+            self.inner.report_error(&error);
+            invoke(context, key, Vec::new(), Some(error)).await;
+            return false;
+        }
         loop {
             let item = {
                 let mut items = self.inner.items.lock().await;
@@ -268,6 +380,12 @@ where
                         let item = Arc::new(Entry {
                             state: Mutex::new(Item {
                                 values: Vec::new(),
+                                payload_id: if self.inner.payload.is_some() {
+                                    uuid::Uuid::new_v4().to_string()
+                                } else {
+                                    String::new()
+                                },
+                                payload_saved: false,
                                 processed: false,
                                 generation: 0,
                                 context: context.clone(),
@@ -300,33 +418,77 @@ where
                     self.remove_if_same(&key, &item).await;
                     continue;
                 }
-                let first_value = item_guard.values.is_empty();
-                if item_guard.values.len() <= index {
-                    item_guard.values.resize_with(index + 1, Vec::new);
-                }
-                item_guard.values[index].push(value);
-                if first_value {
+                let first_value = if self.inner.payload.is_some() {
+                    !item_guard.payload_saved
+                } else {
+                    item_guard.values.is_empty()
+                };
+                let values = if self.inner.payload.is_some() {
+                    self.inner.read_values(&item_guard).await
+                } else {
+                    Ok(std::mem::take(&mut item_guard.values))
+                };
+                let values = match values {
+                    Ok(mut values) => {
+                        if values.len() <= index {
+                            values.resize_with(index + 1, Vec::new);
+                        }
+                        values[index].push(value);
+                        let remaining = item
+                            .deadline()
+                            .map(|deadline| deadline.saturating_duration_since(Instant::now()))
+                            .unwrap_or_default();
+                        let ttl = if renew_ttl {
+                            remaining.max(effective_ttl)
+                        } else {
+                            remaining
+                        };
+                        match self.inner.write_values(&mut item_guard, &values, ttl).await {
+                            Ok(()) => Ok(values),
+                            Err(error) => Err(error),
+                        }
+                    }
+                    Err(error) => Err(error),
+                };
+                if first_value && values.is_ok() {
                     item_guard.generation = item_guard.generation.wrapping_add(1);
                     item_guard.context = context.clone();
                     item_guard.callback = Arc::clone(&callback);
-                    if effective_ttl > Duration::ZERO {
-                        let cancellation = CancellationToken::new();
-                        item_guard.expiry = Some(cancellation.clone());
-                        // Start the accepted group's clock before user code.
-                        // Expiry still acquires the item lock before delivery.
-                        Self::arm_expiry(
-                            Arc::clone(&self.inner),
-                            key.clone(),
-                            Arc::clone(&item),
-                            item_guard.generation,
-                            item.deadline().expect("positive TTL has a deadline"),
-                            context.clone(),
-                            cancellation,
-                        );
-                    }
+                    let cancellation = CancellationToken::new();
+                    item_guard.expiry = Some(cancellation.clone());
+                    Self::arm_expiry(
+                        Arc::clone(&self.inner),
+                        key.clone(),
+                        Arc::clone(&item),
+                        item_guard.generation,
+                        item.deadline().expect("positive TTL has a deadline"),
+                        context.clone(),
+                        cancellation,
+                    );
                 }
-                let values = item_guard.values.clone();
-                item_guard.processed = invoke(context.clone(), key.clone(), values).await;
+                let mut failure = match values {
+                    Ok(values) => {
+                        item_guard.processed =
+                            invoke(context.clone(), key.clone(), values, None).await;
+                        None
+                    }
+                    Err(error) => {
+                        item_guard.processed = true;
+                        Some(error)
+                    }
+                };
+                if item_guard.processed
+                    && let Err(cleanup) = self.inner.delete_values(&mut item_guard).await
+                {
+                    failure = Some(match failure {
+                        Some(error) => storage_error(format!("{error}; cleanup: {cleanup}")),
+                        None => cleanup,
+                    });
+                }
+                if let Some(error) = failure {
+                    self.inner.report_error(&error);
+                    invoke(context.clone(), key.clone(), Vec::new(), Some(error)).await;
+                }
                 if item_guard.processed
                     && let Some(expiry) = item_guard.expiry.take()
                 {
@@ -350,7 +512,7 @@ where
 }
 
 #[async_trait]
-impl<K> JoinStorage<K> for HashMapJoinStorage<K>
+impl<K> JoinStorage<K> for KeyedJoinStorage<K>
 where
     K: Clone + Eq + Hash + Send + Sync + 'static,
 {
@@ -368,7 +530,7 @@ where
             index,
             value,
             Arc::clone(&callback),
-            move |context, key, values| callback(context, key, values),
+            move |context, key, values, error| callback(context, key, values, error),
         )
         .await
     }
@@ -379,7 +541,7 @@ where
 }
 
 #[async_trait]
-impl<K> Storage for HashMapJoinStorage<K>
+impl<K> Storage for KeyedJoinStorage<K>
 where
     K: Clone + Eq + Hash + Send + Sync + 'static,
 {
@@ -394,6 +556,12 @@ where
                 "hashmap join storage".to_owned(),
             ));
         }
+        if (self.inner.config)().0.is_zero() {
+            return Err(storage_error("Join requires a positive TTL"));
+        }
+        if let Some(payload) = &self.inner.payload {
+            payload.start().await?;
+        }
         Ok(())
     }
 
@@ -402,6 +570,66 @@ where
         // belonging to accepted groups. Keep their values and metrics intact;
         // completion/expiration remains responsible for removing each item.
         self.inner.stopped.store(true, Ordering::Release);
+        if let Some(payload) = &self.inner.payload {
+            let _admission = self.inner.native_operations.write().await;
+            let items = std::mem::take(&mut *self.inner.items.lock().await);
+            for item in items.into_values() {
+                let mut item = item.state.lock().await;
+                if let Some(expiry) = item.expiry.take() {
+                    expiry.cancel();
+                }
+            }
+            if let Some(metrics) = self.inner.metrics.get().and_then(Option::as_ref) {
+                metrics.count.set(0);
+            }
+            payload.stop().await;
+        }
+    }
+}
+
+impl<K> KeyedJoinStorageInner<K> {
+    async fn read_values(&self, item: &Item<K>) -> RuntimeResult<JoinValues> {
+        match &self.payload {
+            None => Ok(item.values.clone()),
+            Some(_) if !item.payload_saved => Ok(Vec::new()),
+            Some(payload) => self.codecs.decode(&payload.get(&item.payload_id).await?),
+        }
+    }
+
+    async fn write_values(
+        &self,
+        item: &mut Item<K>,
+        values: &JoinValues,
+        ttl: Duration,
+    ) -> RuntimeResult<()> {
+        match &self.payload {
+            None => {
+                item.values = values.clone();
+                Ok(())
+            }
+            Some(payload) => {
+                let data = self.codecs.encode(values)?;
+                item.payload_saved = true;
+                payload.put(&item.payload_id, data, ttl).await
+            }
+        }
+    }
+
+    async fn delete_values(&self, item: &mut Item<K>) -> RuntimeResult<()> {
+        if let Some(payload) = &self.payload
+            && item.payload_saved
+        {
+            payload.delete(&item.payload_id).await?;
+            item.payload_saved = false;
+        }
+        Ok(())
+    }
+
+    fn report_error(&self, error: &RuntimeError) {
+        if let Some(metrics) = self.metrics.get().and_then(Option::as_ref) {
+            metrics.errors_total.inc();
+        }
+        ::tracing::error!(%error, storage = self.scope, "join storage failure");
     }
 }
 
@@ -428,7 +656,7 @@ mod dynamic_ttl_contract {
             }
         });
         let (sender, mut receiver) = mpsc::unbounded_channel();
-        let callback: JoinCallback<u32> = Arc::new(move |_, _, _| {
+        let callback: JoinCallback<u32> = Arc::new(move |_, _, _, _error| {
             let sender = sender.clone();
             async move {
                 sender.send(Instant::now()).unwrap();
@@ -458,7 +686,7 @@ mod dynamic_ttl_contract {
             receiver.recv(),
         )
         .await;
-        let complete: JoinCallback<u32> = Arc::new(|_, _, _| async { true }.boxed());
+        let complete: JoinCallback<u32> = Arc::new(|_, _, _, _error| async { true }.boxed());
         store
             .join_value(MessageContext::new(), 7, 0, Arc::new(30_u32), complete)
             .await;
@@ -479,6 +707,12 @@ mod dynamic_ttl_contract {
         }
     }
 
+    #[tokio::test]
+    async fn zero_ttl_rejected_at_start() {
+        let store = HashMapJoinStorage::<u32>::new(Duration::ZERO, false);
+        assert!(store.start(MessageContext::new()).await.is_err());
+    }
+
     #[tokio::test(start_paused = true)]
     async fn extending_ttl_postpones_accepted_expiry() {
         check(10, 20, true, 20).await;
@@ -490,16 +724,6 @@ mod dynamic_ttl_contract {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn zero_ttl_does_not_cancel_already_accepted_expiry() {
-        check(10, 0, true, 10).await;
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn positive_ttl_does_not_create_missing_initial_timer() {
-        check(0, 2, false, 0).await;
-    }
-
-    #[tokio::test(start_paused = true)]
     async fn expired_generation_does_not_block_or_contaminate_new_admission() {
         let store = HashMapJoinStorage::<u32>::new(Duration::from_secs(3600), false);
         let entered = Arc::new(tokio::sync::Semaphore::new(0));
@@ -508,7 +732,7 @@ mod dynamic_ttl_contract {
         let callback: JoinCallback<u32> = Arc::new({
             let entered = entered.clone();
             let release = release.clone();
-            move |_, _, _| {
+            move |_, _, _, _error| {
                 let entered = entered.clone();
                 let release = release.clone();
                 let calls = calls.clone();
@@ -542,7 +766,7 @@ mod dynamic_ttl_contract {
         let second = tokio::spawn({
             let store = store.clone();
             async move {
-                let callback: JoinCallback<u32> = Arc::new(move |_, _, values| {
+                let callback: JoinCallback<u32> = Arc::new(move |_, _, values, _error| {
                     let sender = sender.clone();
                     async move {
                         sender
@@ -587,7 +811,7 @@ mod dynamic_ttl_contract {
         let callback: JoinCallback<u32> = Arc::new({
             let entered = entered.clone();
             let release = release.clone();
-            move |_, _, _| {
+            move |_, _, _, _error| {
                 let entered = entered.clone();
                 let release = release.clone();
                 let calls = calls.clone();
@@ -617,7 +841,7 @@ mod dynamic_ttl_contract {
         });
         entered.acquire().await.unwrap().forget();
         tokio::time::advance(Duration::from_secs(20)).await;
-        let keep: JoinCallback<u32> = Arc::new(move |_, _, values| {
+        let keep: JoinCallback<u32> = Arc::new(move |_, _, values, _error| {
             async move {
                 assert_eq!(values.len(), 1);
                 assert_eq!(values[0].len(), 1);
@@ -631,7 +855,7 @@ mod dynamic_ttl_contract {
             .await;
         release.add_permits(1);
         first.await.unwrap();
-        let complete: JoinCallback<u32> = Arc::new(move |_, _, values| {
+        let complete: JoinCallback<u32> = Arc::new(move |_, _, values, _error| {
             async move {
                 let values: Vec<Vec<u32>> = values
                     .iter()
@@ -678,5 +902,120 @@ mod dynamic_ttl_contract {
     #[tokio::test(start_paused = true)]
     async fn stale_completion_after_replacement_completion_leaves_no_values() {
         stale_callback(true, true).await;
+    }
+}
+
+#[cfg(test)]
+mod native_storage_acceptance {
+    use super::*;
+    use crate::api::serviceapi::JoinStorageType;
+    use crate::runtime::config::{JoinStorageGroup, RocksDBJoinStorageConfig, AerospikeJoinStorageConfig};
+    use crate::runtime::serde::{SerdeLimits, StringSerde, make_stream_serde};
+    use futures::FutureExt;
+
+    async fn exercise(kind: JoinStorageType) {
+        let hosts = std::env::var("JOIN_TEST_AEROSPIKE").ok();
+        if kind == JoinStorageType::Aerospike && hosts.is_none() {
+            eprintln!("JOIN_TEST_AEROSPIKE is required for native Aerospike acceptance");
+            return;
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let group = match kind {
+            JoinStorageType::RocksDB => JoinStorageGroup { rocksdb: Some(RocksDBJoinStorageConfig { path: directory.path().to_str().unwrap().into() }), ..Default::default() },
+            JoinStorageType::Aerospike => JoinStorageGroup { aerospike: Some(AerospikeJoinStorageConfig { hosts: hosts.unwrap(), namespace: "test".into(), set: "service_architect_join".into(), username: String::new(), password: String::new(), timeout_ms: 2000 }), ..Default::default() },
+            _ => unreachable!(),
+        };
+        let make = || {
+            let (scope, payload) = make_payload(&group, "native-acceptance", "join").unwrap();
+            let storage = KeyedJoinStorage::<u32>::with_payload(
+                || (Duration::from_secs(30), false),
+                scope,
+                payload,
+            );
+            let serde = make_stream_serde(Arc::new(StringSerde::new(SerdeLimits::default())));
+            for index in 0..3 {
+                storage.register_serializer(index, || serde.clone());
+            }
+            storage
+        };
+        let storage = make();
+        storage.start(MessageContext::new()).await.unwrap();
+        let snapshots = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let callback: JoinCallback<u32> = {
+            let snapshots = snapshots.clone();
+            Arc::new(move |_, _, values, error| {
+                let snapshots = snapshots.clone();
+                async move {
+                    assert!(error.is_none(), "{error:?}");
+                    let groups: Vec<Vec<String>> = values
+                        .iter()
+                        .map(|group| {
+                            group
+                                .iter()
+                                .map(|value| value.downcast_ref::<String>().unwrap().clone())
+                                .collect()
+                        })
+                        .collect();
+                    let complete =
+                        groups.len() == 3 && groups.iter().all(|group| !group.is_empty());
+                    snapshots.lock().unwrap().push(groups);
+                    complete
+                }
+                .boxed()
+            })
+        };
+        for (index, value) in [(0, "first"), (2, "third"), (1, "second")] {
+            storage
+                .join_value(
+                    MessageContext::new(),
+                    1,
+                    index,
+                    Arc::new(value.to_owned()),
+                    callback.clone(),
+                )
+                .await;
+        }
+        assert_eq!(
+            snapshots.lock().unwrap().last().unwrap(),
+            &vec![vec!["first"], vec!["second"], vec!["third"]]
+        );
+        assert_eq!(storage.len().await, 0);
+        storage
+            .join_value(
+                MessageContext::new(),
+                2,
+                0,
+                Arc::new("old".to_owned()),
+                callback.clone(),
+            )
+            .await;
+        storage.stop(MessageContext::new()).await;
+        let restarted = make();
+        restarted.start(MessageContext::new()).await.unwrap();
+        restarted
+            .join_value(
+                MessageContext::new(),
+                2,
+                1,
+                Arc::new("new".to_owned()),
+                callback.clone(),
+            )
+            .await;
+        assert_eq!(
+            snapshots.lock().unwrap().last().unwrap(),
+            &vec![Vec::<String>::new(), vec!["new".to_owned()]]
+        );
+        restarted.stop(MessageContext::new()).await;
+    }
+
+    #[tokio::test]
+    async fn aerospike() {
+        exercise(JoinStorageType::Aerospike).await;
+    }
+
+    #[cfg(feature = "rocksdb")]
+    #[tokio::test]
+    async fn rocksdb() {
+        exercise(JoinStorageType::RocksDB).await;
     }
 }
