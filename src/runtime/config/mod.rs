@@ -777,14 +777,15 @@ pub struct InputStreamConfig {
 pub struct ProcessStreamConfig {
     #[serde(flatten)]
     pub stream: StreamConfig,
-    pub pattern: api::ProcessPattern,
+    #[serde(rename = "visualStyle", default, skip_serializing_if = "Option::is_none")]
+    pub visual_style: Option<api::VisualStyle>,
 }
 
 impl From<StreamConfig> for ProcessStreamConfig {
     fn from(stream: StreamConfig) -> Self {
         Self {
             stream,
-            pattern: api::ProcessPattern::Undefined,
+            visual_style: None,
         }
     }
 }

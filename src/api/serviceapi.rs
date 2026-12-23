@@ -154,12 +154,48 @@ pub enum RabbitMQExchangeType {
     Fanout,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize_repr, Deserialize_repr)]
-#[repr(i32)]
-pub enum ProcessPattern {
-    Undefined = 0,
-    Execute = 1,
-    Collect = 2,
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+pub enum VisualStyle {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "report")]
+    Report,
+    #[serde(rename = "invoke")]
+    Invoke,
+    #[serde(rename = "authorize")]
+    Authorize,
+    #[serde(rename = "verify")]
+    Verify,
+    #[serde(rename = "select")]
+    Select,
+    #[serde(rename = "prepare")]
+    Prepare,
+    #[serde(rename = "record")]
+    Record,
+    #[serde(rename = "reserve")]
+    Reserve,
+    #[serde(rename = "release")]
+    Release,
+    #[serde(rename = "admit")]
+    Admit,
+    #[serde(rename = "reconcile")]
+    Reconcile,
+    #[serde(rename = "publish")]
+    Publish,
+    #[serde(rename = "await")]
+    Await,
+    #[serde(rename = "retry")]
+    Retry,
+    #[serde(rename = "analyze")]
+    Analyze,
+    #[serde(rename = "route")]
+    Route,
+    #[serde(rename = "purge")]
+    Purge,
+    #[serde(rename = "account")]
+    Account,
+    #[serde(rename = "authenticate")]
+    Authenticate,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
@@ -1467,8 +1503,8 @@ pub struct Stream {
     pub join_storage: Option<JoinStorageType>,
     #[serde(rename = "joinStorageConfig", skip_serializing_if = "Option::is_none")]
     pub join_storage_config: Option<JoinStorageSettings>,
-    #[serde(rename = "pattern", skip_serializing_if = "Option::is_none")]
-    pub pattern: Option<ProcessPattern>,
+    #[serde(rename = "visualStyle", skip_serializing_if = "Option::is_none")]
+    pub visual_style: Option<VisualStyle>,
     #[serde(rename = "xPos")]
     pub x_pos: f64,
     #[serde(rename = "yPos")]
