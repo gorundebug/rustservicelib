@@ -3798,7 +3798,7 @@ dependencies = [
 
 [[package]]
 name = "servicelib-gorundebug"
-version = "0.2.205"
+version = "0.2.206"
 dependencies = [
  "aerospike",
  "arc-swap",
