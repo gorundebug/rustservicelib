@@ -29,8 +29,6 @@ where
     T: Send + Sync + 'static,
     R: Send + Sync + 'static,
 {
-    fn get_stream_id(&self, context: &MessageContext, value: &T) -> String;
-
     async fn begin_request(
         &self,
         context: MessageContext,
@@ -182,10 +180,6 @@ where
         } else {
             context
         };
-        let stream_id = crate::runtime::common::scope_if_present!(span.as_ref(), || self
-            .handler
-            .get_stream_id(&context, &value));
-        let context = context.with_stream_id(stream_id);
         let (handler_context, mut handler_state) = match crate::runtime::common::instrument_if_present!(
             self.handler.begin_request(context.clone(), stream.as_ref()),
             span.clone(),

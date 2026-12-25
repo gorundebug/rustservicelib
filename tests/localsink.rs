@@ -27,10 +27,6 @@ struct Handler {
 
 #[async_trait]
 impl EndpointHandler<String, i32, String> for Handler {
-    fn get_stream_id(&self, _context: &MessageContext, value: &i32) -> String {
-        format!("message-{value}")
-    }
-
     async fn begin_request(
         &self,
         context: MessageContext,
@@ -49,7 +45,7 @@ impl EndpointHandler<String, i32, String> for Handler {
         result_stream: &Stream<String>,
     ) -> HandlerResult {
         self.events.0.lock().unwrap().push("consume".to_owned());
-        assert_eq!(context.stream_id(), Some("message-42"));
+        assert_eq!(context.stream_id(), Some("request-1"));
         assert_eq!(handler_state, "state");
         result_stream
             .emit(context, Payload::new(format!("result-{}", *value)))
@@ -77,7 +73,7 @@ struct Done {
 #[async_trait]
 impl SinkCallback<i32> for Done {
     async fn done(&self, context: MessageContext, value: Payload<i32>, result: &HandlerResult) {
-        assert_eq!(context.stream_id(), Some("message-42"));
+        assert_eq!(context.stream_id(), Some("request-1"));
         assert_eq!(*value, 42);
         assert!(result.is_ok());
         self.events.0.lock().unwrap().push("done".to_owned());
@@ -93,6 +89,7 @@ impl Consumer<String> for Capture {
 }
 
 async fn run_custom_sink(environment: RuntimeEnvironment, context: MessageContext) {
+    let context = context.with_stream_id("request-1");
     let endpoint_config = CustomEndpointConfig { properties: Default::default(),
         enabled: true,
         id: 10,

@@ -129,7 +129,6 @@ async fn stop_retains_begin_consume_callbacks_and_end_until_cooperative_completi
 use servicelib::{datasink::nats as sink, runtime::config::SinkStreamConfig};
 #[async_trait]
 impl sink::EndpointHandler<(), String, (), String> for Handler {
-    fn get_stream_id(&self, _: &MessageContext, _: &String) -> String { "sink-request".into() }
     async fn on_error(&self, _: MessageContext, _: sink::StreamContext<String, (), String>, error: sink::HandlerError) { panic!("sink error: {error}"); }
     async fn begin_request(&self, context: MessageContext, _: sink::StreamContext<String, (), String>) -> HandlerResult<(MessageContext, ())> {
         if self.phase == Phase::Reject { self.entered.send(context).unwrap(); return Err("rejected".into()); }

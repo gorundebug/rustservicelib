@@ -457,13 +457,23 @@ impl MessageContext {
         }))
     }
 
+    /// An empty ID clears the current one, so the next Input generates its own.
     pub fn with_stream_id(mut self, stream_id: impl Into<String>) -> Self {
-        Arc::make_mut(&mut self.metadata).insert(STREAM_ID_HEADER.to_owned(), stream_id.into());
+        let stream_id = stream_id.into();
+        let metadata = Arc::make_mut(&mut self.metadata);
+        if stream_id.is_empty() {
+            metadata.remove(STREAM_ID_HEADER);
+        } else {
+            metadata.insert(STREAM_ID_HEADER.to_owned(), stream_id);
+        }
         self
     }
 
     pub fn stream_id(&self) -> Option<&str> {
-        self.metadata.get(STREAM_ID_HEADER).map(String::as_str)
+        self.metadata
+            .get(STREAM_ID_HEADER)
+            .map(String::as_str)
+            .filter(|stream_id| !stream_id.is_empty())
     }
 
     pub fn metadata(&self) -> &HashMap<String, String> {
@@ -547,8 +557,8 @@ impl MessageContext {
         metadata: &mut HashMap<String, String>,
         tracing_enabled: bool,
     ) {
-        if let Some(value) = self.metadata.get(STREAM_ID_HEADER) {
-            metadata.insert(STREAM_ID_HEADER.to_owned(), value.clone());
+        if let Some(value) = self.stream_id() {
+            metadata.insert(STREAM_ID_HEADER.to_owned(), value.to_owned());
         }
         if !tracing_enabled {
             return;
@@ -639,10 +649,11 @@ impl MessageContext {
                 insert(request.metadata_mut(), &name, &value);
             }
         } else {
-            for name in [STREAM_ID_HEADER, TRACE_SAMPLING_HEADER] {
-                if let Some(value) = self.metadata.get(name) {
-                    insert(request.metadata_mut(), name, value);
-                }
+            if let Some(value) = self.stream_id() {
+                insert(request.metadata_mut(), STREAM_ID_HEADER, value);
+            }
+            if let Some(value) = self.metadata.get(TRACE_SAMPLING_HEADER) {
+                insert(request.metadata_mut(), TRACE_SAMPLING_HEADER, value);
             }
         }
         if let Some(remaining) = self.remaining() {
@@ -746,6 +757,19 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_stream_id_is_absent() {
+        let cleared = MessageContext::new().with_stream_id("request-1").with_stream_id("");
+        assert_eq!(cleared.stream_id(), None);
+        assert!(!cleared.transport_metadata().contains_key(STREAM_ID_HEADER));
+
+        // An empty transport header must not become an ID shared by unrelated requests.
+        let received = MessageContext::new()
+            .with_metadata(HashMap::from([(STREAM_ID_HEADER.to_owned(), String::new())]));
+        assert_eq!(received.stream_id(), None);
+        assert!(!received.transport_metadata().contains_key(STREAM_ID_HEADER));
+    }
 
     #[tokio::test]
     async fn complete_on_drop_keeps_cleanup_tracked_after_caller_cancellation() {

@@ -188,10 +188,6 @@ impl Partitioner<u32> for Handler {
 
 #[async_trait]
 impl EndpointHandler<(), u32, u32, String> for Handler {
-    fn get_stream_id(&self, _context: &MessageContext, value: &u32) -> String {
-        format!("order-{value}")
-    }
-
     async fn begin_request(
         &self,
         context: MessageContext,

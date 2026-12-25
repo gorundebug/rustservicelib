@@ -57,7 +57,6 @@ async fn core_inherits_metadata_and_stop_is_bounded(){
 struct SinkHandler{results:mpsc::Sender<Result<bool,String>>,async_send:bool}
 #[async_trait]
 impl sink::EndpointHandler<(),String,bool,String> for SinkHandler{
- fn get_stream_id(&self,c:&MessageContext,_:&String)->String{c.stream_id().unwrap_or("sink-request").into()}
  async fn on_error(&self,_:MessageContext,_:sink::StreamContext<String,bool,String>,e:sink::HandlerError){let _=self.results.send(Err(e.to_string())).await;}
  async fn begin_request(&self,c:MessageContext,_:sink::StreamContext<String,bool,String>)->Result<(MessageContext,()),Box<dyn std::error::Error + Send + Sync>>{Ok((c,()))}
  async fn consume_message(&self,_:MessageContext,_:sink::StreamContext<String,bool,String>,_:&mut (),value:Payload<String>,message:&mut sink::SinkMessage<bool,String>)->sink::HandlerResult{
@@ -144,7 +143,6 @@ fn assert_source_sample(metrics:&servicelib::runtime::environment::metrics::Metr
 struct RawSinkHandler;
 #[async_trait]
 impl sink::EndpointHandler<(), Vec<u8>, bool, String> for RawSinkHandler {
- fn get_stream_id(&self, c: &MessageContext, _: &Vec<u8>) -> String { c.stream_id().unwrap().into() }
  async fn on_error(&self, _: MessageContext, _: sink::StreamContext<Vec<u8>, bool, String>, e: sink::HandlerError) { panic!("raw publication failed: {e}"); }
  async fn begin_request(&self, c: MessageContext, _: sink::StreamContext<Vec<u8>, bool, String>) -> Result<(MessageContext, ()), Box<dyn std::error::Error + Send + Sync>> { Ok((c, ())) }
  async fn consume_message(&self, _: MessageContext, _: sink::StreamContext<Vec<u8>, bool, String>, _: &mut (), value: Payload<Vec<u8>>, message: &mut sink::SinkMessage<bool, String>) -> sink::HandlerResult {

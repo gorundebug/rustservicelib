@@ -553,8 +553,6 @@ where
     R: Send + Sync + 'static,
     E: Send + Sync + 'static,
 {
-    fn get_stream_id(&self, context: &MessageContext, value: &T) -> String;
-
     async fn begin_request(
         &self,
         context: MessageContext,
@@ -588,10 +586,6 @@ where
     E: Send + Sync + 'static,
     H: EndpointHandler<HandlerState, T, R, E> + ?Sized,
 {
-    fn get_stream_id(&self, context: &MessageContext, value: &T) -> String {
-        self.as_ref().get_stream_id(context, value)
-    }
-
     fn begin_request<'owner, 'future>(
         &'owner self,
         context: MessageContext,
@@ -923,15 +917,9 @@ where
         } else {
             None
         };
-        let stream_id = crate::runtime::common::scope_if_present!(span.as_ref(), || self
-            .handler
-            .get_stream_id(&context, &value));
-        crate::runtime::telemetry::record_if_present!(
-            span.as_ref(),
-            "stream_id",
-            stream_id.as_str()
-        );
-        let context = context.with_stream_id(stream_id);
+        if let Some(stream_id) = context.stream_id() {
+            crate::runtime::telemetry::record_if_present!(span.as_ref(), "stream_id", stream_id);
+        }
         let context = if let Some(span) = span.as_ref() {
             context.with_span_context(span)
         } else {

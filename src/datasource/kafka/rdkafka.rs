@@ -28,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 use crate::{
+    datasource::pending::WaitingRequests,
     operators::InputStream,
     runtime::{
         common::{
@@ -43,12 +44,9 @@ use crate::{
             Lifecycle, RuntimeEnvironment, RuntimeError, RuntimeResult,
             metrics::{Float64Histogram, Int64Counter, Int64Gauge, Labels},
         },
-        store::RotatingMap,
         telemetry::librdkafka_statistics::LibrdkafkaStatisticsContext,
     },
 };
-
-const PENDING_ROTATION_INTERVAL: Duration = Duration::from_secs(30);
 
 pub const IMPLEMENTATION: &str = "rust/rdkafka";
 
@@ -299,7 +297,7 @@ where
     endpoint_name: String,
     tracing_enabled: bool,
     handler: Arc<H>,
-    pending: RotatingMap<String, Arc<KafkaResult<HandlerState, T, R, E>>>,
+    pending: WaitingRequests<KafkaResult<HandlerState, T, R, E>>,
     concurrency: Concurrency,
     metrics: EndpointMetrics,
 }
@@ -1194,36 +1192,12 @@ where
         if kafka_result.started_at.is_some() {
             self.metrics.active_requests.inc();
         }
-        if has_result {
-            if let Err(error) = self
-                .pending
-                .set(stream_id.clone(), Arc::clone(&kafka_result))
-            {
-                let result: HandlerResult = Err(Box::new(error));
-                crate::runtime::telemetry::record_error_if_present!(
-                    span.as_ref(),
-                    result.as_ref().expect_err("duplicate pending request"),
-                );
-                crate::runtime::common::instrument_if_present!(
-                    self.handler.end_request(
-                        context,
-                        self.stream_context.clone(),
-                        &result,
-                        handler_state,
-                    ),
-                    span,
-                );
-                if let Some(started_at) = kafka_result.started_at {
-                    self.metrics.active_requests.dec();
-                    self.metrics
-                        .request_duration
-                        .observe(started_at.elapsed().as_secs_f64());
-                    self.metrics.request_errors.inc();
-                }
-                return result;
-            }
+        let context = if has_result {
             self.metrics.pending_requests.add(&stream_id);
-        }
+            self.pending.bind(context, &stream_id, &kafka_result)
+        } else {
+            context
+        };
 
         let mut result = crate::runtime::common::instrument_if_present!(
             self.handler.consume_message(
@@ -1279,15 +1253,12 @@ where
             }
         }
 
-        let removed = if has_result {
+        let _lifetime = if has_result {
             self.metrics.pending_requests.remove(&stream_id);
-            self.pending.pop(&stream_id)
+            self.pending.remove(&stream_id, &kafka_result);
+            Some(kafka_result.lifetime.write().await)
         } else {
             None
-        };
-        let _lifetime = match &removed {
-            Some(result) => Some(result.lifetime.write().await),
-            None => None,
         };
         if result_wait_cancelled && result_context.done.is_cancelled() {
             result = Ok(());
@@ -1332,13 +1303,13 @@ where
     }
 
     async fn consume_result(&self, context: MessageContext, value: Payload<R>) {
-        let Some(stream_id) = context.stream_id() else {
+        if context.stream_id().is_none() {
             if self.metrics.request_duration.is_enabled() {
                 self.metrics.missing_stream_id.inc();
             }
             return;
-        };
-        let Some(result) = self.pending.get(stream_id) else {
+        }
+        let Some(result) = self.pending.find(&context, &self.endpoint_name) else {
             if self.metrics.request_duration.is_enabled() {
                 self.metrics.late_result.inc();
             }
@@ -1347,7 +1318,7 @@ where
         let _lifetime = result.lifetime.read().await;
         if !self
             .pending
-            .get(stream_id)
+            .find(&context, &self.endpoint_name)
             .is_some_and(|current| Arc::ptr_eq(&current, &result))
         {
             if self.metrics.request_duration.is_enabled() {
@@ -1458,14 +1429,13 @@ where
         .environment()
         .metrics()
         .scope("datasource_endpoint", labels);
-    let pending = RotatingMap::new(PENDING_ROTATION_INTERVAL);
     let endpoint_consumer = Arc::new(RdkafkaKafkaTypedEndpointConsumer {
         stream_context: StreamContext::new(input_stream.clone()),
         input_stream: input_stream.clone(),
         endpoint_name: endpoint_config.name,
         tracing_enabled: input_stream.stream().environment().tracing_enabled(),
         handler: Arc::new(handler),
-        pending: pending.clone(),
+        pending: WaitingRequests::new(),
         concurrency: Concurrency {
             active: AtomicUsize::new(0),
             stopped: AtomicBool::new(false),
@@ -1537,12 +1507,6 @@ where
         input_stream.set_result_consumer(Arc::new(ResultConsumer {
             endpoint_consumer: Arc::downgrade(&endpoint_consumer),
         }));
-    }
-    if input_stream.result_stream().is_some() {
-        input_stream
-            .stream()
-            .environment()
-            .register_storage(Arc::new(pending));
     }
     input_stream
         .stream()

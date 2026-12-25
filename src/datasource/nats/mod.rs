@@ -9,7 +9,7 @@ use futures::StreamExt;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 use tokio::{sync::{Mutex as AsyncMutex, RwLock, mpsc},task::JoinHandle};
 use tokio_util::sync::CancellationToken;
-use crate::{operators::InputStream,runtime::{common::{Consumer,MessageContext,Payload,RuntimeEndpointConsumer,new_stream_id},config::{NatsDataConnectorConfig,NatsEndpointConfig,RuntimeEndpointConfig},datasource::{DataSource,DataSourceEndpointMetrics,StreamContext},environment::{Lifecycle,RuntimeEnvironment,RuntimeError,RuntimeResult},nats::{Connection,bounded,transport,CAPACITY,MAX_MESSAGE_BYTES}}};
+use crate::{datasource::pending::WaitingRequests,operators::InputStream,runtime::{common::{Consumer,MessageContext,Payload,RuntimeEndpointConsumer,new_stream_id},config::{NatsDataConnectorConfig,NatsEndpointConfig,RuntimeEndpointConfig},datasource::{DataSource,DataSourceEndpointMetrics,StreamContext},environment::{Lifecycle,RuntimeEnvironment,RuntimeError,RuntimeResult},nats::{Connection,bounded,transport,CAPACITY,MAX_MESSAGE_BYTES}}};
 pub type HandlerError=Box<dyn Error+Send+Sync>;
 pub type HandlerResult<T=()>=Result<T,HandlerError>;
 pub type BoxFuture<T>=Pin<Box<dyn Future<Output=T>+Send>>;
@@ -49,7 +49,7 @@ impl NatsDataSource{
         let raw=self.environment.runtime_config().endpoint_by_id(input.endpoint_id()).ok_or_else(||RuntimeError::InvalidConfiguration("missing NATS endpoint".into()))?;
         let RuntimeEndpointConfig::Nats(config)=raw.as_ref() else {return Err(RuntimeError::InvalidConfiguration("expected NATS endpoint".into()));};
         config.validate(&self.config,true)?;
-        let endpoint=Arc::new(NatsEndpoint{config:config.clone(),stream:StreamContext::new(input.clone()),handler,pending:Mutex::new(None),running:AsyncMutex::new(None),observations:SourceMetrics::new(self.environment.metrics(),self.config.jetstream(),&self.config.name,&config.name)?,metrics:DataSourceEndpointMetrics::from_input(&input)?});
+        let endpoint=Arc::new(NatsEndpoint{config:config.clone(),stream:StreamContext::new(input.clone()),handler,pending:WaitingRequests::new(),running:AsyncMutex::new(None),observations:SourceMetrics::new(self.environment.metrics(),self.config.jetstream(),&self.config.name,&config.name)?,metrics:DataSourceEndpointMetrics::from_input(&input)?});
         if input.result_stream().is_some(){input.set_result_consumer(Arc::new(Results{endpoint:Arc::downgrade(&endpoint)}));}
         self.environment.register_endpoint_consumer(endpoint.clone())?;
         self.endpoints.lock().unwrap().push(endpoint.clone());Ok(endpoint)
@@ -69,7 +69,7 @@ impl Lifecycle for NatsDataSource{
         for endpoint in endpoints {if let Err(e)=endpoint.stop(context.clone()).await{result=Err(e);}}if result.is_ok(){*started=false;}result
     }
 }
-pub struct NatsEndpoint<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static>{config:NatsEndpointConfig,stream:StreamContext<T,R,E>,handler:Arc<F>,pending:Mutex<Option<Arc<Pending<H,T,R,E>>>>,running:AsyncMutex<Option<Running>>,metrics:DataSourceEndpointMetrics,observations:SourceMetrics}
+pub struct NatsEndpoint<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static>{config:NatsEndpointConfig,stream:StreamContext<T,R,E>,handler:Arc<F>,pending:WaitingRequests<Pending<H,T,R,E>>,running:AsyncMutex<Option<Running>>,metrics:DataSourceEndpointMetrics,observations:SourceMetrics}
 impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static> RuntimeEndpointConsumer for NatsEndpoint<H,T,R,E,F>{fn id(&self)->i32{self.config.id}fn function_implementation(&self)->&'static str{std::any::type_name::<F>()}}
 impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static> NatsEndpoint<H,T,R,E,F>{
     async fn request(&self,owner:&MessageContext,message:ConsumerMessage){
@@ -89,13 +89,13 @@ impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,
         let state=Arc::new(AsyncMutex::new(state));let result=Arc::new(ResultContext{callbacks:Mutex::new(HashMap::new()),done:CancellationToken::new()});
         let pending=Arc::new(Pending{id:context.stream_id().unwrap_or("").to_string(),state:state.clone(),result:result.clone(),gate:RwLock::new(()),context:context.clone()});
         let has_result = self.stream.result_stream().is_some();
-        if has_result { *self.pending.lock().unwrap()=Some(pending.clone());self.metrics.pending_add(&pending.id); }
+        let context=if has_result { self.metrics.pending_add(&pending.id);self.pending.bind(context,&pending.id,&pending) }else{context};
         // Cancelling a context must not drop a handler with an admitted nested Sink.
         // Await cooperative cleanup before retiring callbacks or invoking End.
         let outcome=self.handler.consume_message(context.clone(),self.stream.clone(),state.clone(),message,result.clone()).await;
         let outcome=if outcome.is_ok() && (owner.is_cancelled() || context.is_cancelled()) {Err(Box::new(RuntimeError::ContextCancelled) as HandlerError)} else {outcome};
         let outcome=if outcome.is_ok() && has_result {tokio::select!{biased;_=owner.cancelled()=>Err(Box::new(RuntimeError::ContextCancelled) as HandlerError),_=context.cancelled()=>Err(Box::new(RuntimeError::ContextCancelled) as HandlerError),_=result.done.cancelled()=>Ok(())}}else{outcome};
-        *self.pending.lock().unwrap()=None;
+        self.pending.remove(&pending.id,&pending);
         let _retire=pending.gate.write().await;
         result.done();result.callbacks.lock().unwrap().clear();if has_result { self.metrics.pending_remove(&pending.id); }
         self.handler.end_request(context,self.stream.clone(),&outcome,state).await;
@@ -155,8 +155,8 @@ impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,
 struct Results<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static>{endpoint:Weak<NatsEndpoint<H,T,R,E,F>>}
 impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static> Consumer<R> for Results<H,T,R,E,F>{
     async fn consume(&self,context:MessageContext,value:Payload<R>){
-        let Some(endpoint)=self.endpoint.upgrade() else{return};let pending=endpoint.pending.lock().unwrap().clone();let Some(pending)=pending else{return};
-        let _gate=pending.gate.read().await;if pending.result.done.is_cancelled()||pending.context.is_cancelled()||context.stream_id()!=Some(pending.id.as_str()){return;}
+        let Some(endpoint)=self.endpoint.upgrade() else{return};let Some(pending)=endpoint.pending.find(&context,&endpoint.config.name) else{return};
+        let _gate=pending.gate.read().await;if pending.result.done.is_cancelled()||pending.context.is_cancelled(){return;}
         let id=endpoint.handler.get_message_id(&context,&endpoint.stream,pending.state.clone(),&value).await;
         let callback=pending.result.callbacks.lock().unwrap().remove(&id);
         if let Some(callback)=callback{let keep=callback(context,endpoint.stream.clone(),pending.state.clone(),value).await;if keep&&!pending.result.done.is_cancelled(){pending.result.callbacks.lock().unwrap().insert(id,callback);}}

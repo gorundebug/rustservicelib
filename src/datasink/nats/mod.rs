@@ -119,7 +119,6 @@ impl<R:Send+Sync+'static,E:Send+Sync+'static> SinkMessage<R,E>{
 }
 #[async_trait]
 pub trait EndpointHandler<H,T,R,E>:Send+Sync where H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static{
-    fn get_stream_id(&self,context:&MessageContext,value:&T)->String;
     async fn on_error(&self,context:MessageContext,stream:StreamContext<T,R,E>,error:HandlerError);
     async fn begin_request(&self,context:MessageContext,stream:StreamContext<T,R,E>)->Result<(MessageContext,H),HandlerError>;
     async fn consume_message(&self,context:MessageContext,stream:StreamContext<T,R,E>,state:&mut H,value:Payload<T>,message:&mut SinkMessage<R,E>)->HandlerResult;
@@ -146,7 +145,7 @@ impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,
         let tracing_enabled=self.sink.environment.tracing_enabled();
         let mut context=context;
         let _span=if tracing_enabled&&context.sampling_enabled(){let span=tracing::info_span!("nats.output",endpoint=self.config.name,subject=self.config.subject);let _=span.set_parent(context.open_telemetry_context().clone());context=context.with_span_context(&span);Some(span)}else{None};
-        let id=self.handler.get_stream_id(&context,&value);let context=context.child().with_stream_id(id);
+        let context=context.child();
         let request_metrics=self.request_metrics.start();
         if session.context.is_cancelled() || context.is_cancelled() {request_metrics.finish(false);return;}
         let begin=self.handler.begin_request(context.clone(),sc.clone());
