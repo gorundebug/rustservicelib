@@ -40,25 +40,27 @@ fn config(id: i32, source: i32) -> StreamConfig {
 
 fn environment() -> RuntimeEnvironment {
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                RuntimeStreamConfig::from(MapStreamConfig::from(config(1, 0))),
-                RuntimeStreamConfig::from(CaseStreamConfig::from(config(2, 1))),
-                RuntimeStreamConfig::from(WhenStreamConfig::from(config(3, 2))),
-                RuntimeStreamConfig::from(WhenStreamConfig::from(config(4, 2))),
-                RuntimeStreamConfig::from(MapStreamConfig::from(config(5, 3))),
-                RuntimeStreamConfig::from(MapStreamConfig::from(config(6, 4))),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    RuntimeStreamConfig::from(MapStreamConfig::from(config(1, 0))),
+                    RuntimeStreamConfig::from(CaseStreamConfig::from(config(2, 1))),
+                    RuntimeStreamConfig::from(WhenStreamConfig::from(config(3, 2))),
+                    RuntimeStreamConfig::from(WhenStreamConfig::from(config(4, 2))),
+                    RuntimeStreamConfig::from(MapStreamConfig::from(config(5, 3))),
+                    RuntimeStreamConfig::from(MapStreamConfig::from(config(6, 4))),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     environment
 }
 
@@ -107,7 +109,10 @@ async fn typed_case_routes_concrete_branches_and_preserves_public_stream_entries
         assert!(context.is_cancelled());
     }
     assert!(receiver.try_recv().is_err());
-    environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+    environment
+        .delay_pool()
+        .stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }
 
 #[tokio::test]
@@ -126,7 +131,10 @@ async fn typed_case_rejects_an_invalid_index_instead_of_losing_the_message() {
         .catch_unwind()
         .await;
     assert!(panic.is_err());
-    environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+    environment
+        .delay_pool()
+        .stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }
 
 #[tokio::test]
@@ -143,6 +151,9 @@ async fn named_case_binding_tracks_registration_order_and_rejects_duplicates() {
         assert_eq!(case.when_index("node-4").unwrap(), usize::from(!reversed));
         case.when(&config(3, 2).into());
         assert!(case.when_index("node-3").is_err());
-        environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+        environment
+            .delay_pool()
+            .stop(servicelib::runtime::common::MessageContext::new())
+            .await;
     }
 }

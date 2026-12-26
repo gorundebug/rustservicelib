@@ -137,15 +137,17 @@ async fn concrete_and_shared_business_futures_do_not_allocate() {
     output_config.id_source = config.id;
     let output_config = MapStreamConfig::from(output_config);
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::new(&TestConfig {
-            streams: vec![
-                MapStreamConfig::from(config.clone()).into(),
-                output_config.clone().into(),
-            ],
-        })
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::new(&TestConfig {
+                streams: vec![
+                    MapStreamConfig::from(config.clone()).into(),
+                    output_config.clone().into(),
+                ],
+            })
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let stream = Stream::<u64>::new(&config, environment.clone());
     let measured = Arc::new(AtomicBool::new(false));
     let _output = stream

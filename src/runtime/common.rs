@@ -762,13 +762,17 @@ mod tests {
 
     #[test]
     fn empty_stream_id_is_absent() {
-        let cleared = MessageContext::new().with_stream_id("request-1").with_stream_id("");
+        let cleared = MessageContext::new()
+            .with_stream_id("request-1")
+            .with_stream_id("");
         assert_eq!(cleared.stream_id(), None);
         assert!(!cleared.transport_metadata().contains_key(STREAM_ID_HEADER));
 
         // An empty transport header must not become an ID shared by unrelated requests.
-        let received = MessageContext::new()
-            .with_metadata(HashMap::from([(STREAM_ID_HEADER.to_owned(), String::new())]));
+        let received = MessageContext::new().with_metadata(HashMap::from([(
+            STREAM_ID_HEADER.to_owned(),
+            String::new(),
+        )]));
         assert_eq!(received.stream_id(), None);
         assert!(!received.transport_metadata().contains_key(STREAM_ID_HEADER));
     }

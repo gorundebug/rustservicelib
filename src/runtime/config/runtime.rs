@@ -1,4 +1,7 @@
-use std::{collections::{HashMap, HashSet}, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use super::{
     CallSemantics, Config, LinkConfig, ModuleConfig, PoolConfig, RuntimeDataConnectorConfig,
@@ -105,8 +108,14 @@ impl RuntimeConfig {
         }
         for stream in streams {
             let ttl = match &stream {
-                RuntimeStreamConfig::Join(config) => { config.join_storage.validate()?; Some(config.ttl) },
-                RuntimeStreamConfig::MultiJoin(config) => { config.join_storage.validate()?; Some(config.ttl) },
+                RuntimeStreamConfig::Join(config) => {
+                    config.join_storage.validate()?;
+                    Some(config.ttl)
+                }
+                RuntimeStreamConfig::MultiJoin(config) => {
+                    config.join_storage.validate()?;
+                    Some(config.ttl)
+                }
                 _ => None,
             };
             if ttl.is_some_and(|ttl| ttl.is_zero()) {
@@ -206,10 +215,16 @@ impl RuntimeConfig {
         }
         let mut orders = HashSet::new();
         for link in links {
-            if link.order < 0 || (link.order > 0 && (
-                !matches!(runtime.streams_by_id.get(&link.from).map(Arc::as_ref), Some(RuntimeStreamConfig::Split(_)))
-                || !orders.insert((link.from, link.order)))) {
-                return Err(RuntimeError::InvalidConfiguration("order must be a unique positive integer on an outgoing Split link".into()));
+            if link.order < 0
+                || (link.order > 0
+                    && (!matches!(
+                        runtime.streams_by_id.get(&link.from).map(Arc::as_ref),
+                        Some(RuntimeStreamConfig::Split(_))
+                    ) || !orders.insert((link.from, link.order))))
+            {
+                return Err(RuntimeError::InvalidConfiguration(
+                    "order must be a unique positive integer on an outgoing Split link".into(),
+                ));
             }
             let id = (link.from, link.to);
             if runtime.links.contains_key(&id) {

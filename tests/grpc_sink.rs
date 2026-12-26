@@ -231,38 +231,42 @@ fn make_sink(
     id: i32,
     method: servicelib::api::GrpcMethodType,
 ) -> TestSinkFixture {
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                StreamConfig::new(id, "source").into(),
-                SinkStreamConfig {
-                    stream: StreamConfig::new(id + 1, "grpc sink"),
-                    endpoint_id: id + 2,
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    StreamConfig::new(id, "source").into(),
+                    SinkStreamConfig {
+                        stream: StreamConfig::new(id + 1, "grpc sink"),
+                        endpoint_id: id + 2,
+                    }
+                    .into(),
+                ],
+                [],
+                [GrpcDataConnectorConfig {
+                    properties: Default::default(),
+                    id: 1,
+                    name: "inventory".to_owned(),
+                    address: "http://inventory".to_owned(),
+                    connections_count: 1,
                 }
-                .into(),
-            ],
-            [],
-            [GrpcDataConnectorConfig { properties: Default::default(),
-                id: 1,
-                name: "inventory".to_owned(),
-                address: "http://inventory".to_owned(),
-                connections_count: 1,
-            }
-            .into()],
-            [GrpcEndpointConfig { properties: Default::default(),
-                id: id + 2,
-                name: "reserve".to_owned(),
-                id_data_connector: 1,
-                tracing_enabled: false,
-                grpc_method_type: method,
-            }
-            .into()],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+                .into()],
+                [GrpcEndpointConfig {
+                    properties: Default::default(),
+                    id: id + 2,
+                    name: "reserve".to_owned(),
+                    id_data_connector: 1,
+                    tracing_enabled: false,
+                    grpc_method_type: method,
+                }
+                .into()],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let source = Stream::new(&StreamConfig::new(id, "source"), environment);
     let sink = source
         .sink_with_result::<u32, String>(&SinkStreamConfig {

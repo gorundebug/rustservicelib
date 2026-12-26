@@ -36,7 +36,10 @@ fn callback(
 
 #[tokio::test]
 async fn waiting_value_survives_previous_join_completion() {
-    let store = Arc::new(HashMapJoinStorage::<u32>::new(Duration::from_secs(3600), false));
+    let store = Arc::new(HashMapJoinStorage::<u32>::new(
+        Duration::from_secs(3600),
+        false,
+    ));
     let entered = Arc::new(Semaphore::new(0));
     let release = Arc::new(Semaphore::new(0));
     let observed = Arc::new(Mutex::new(Vec::new()));
@@ -71,7 +74,10 @@ async fn waiting_value_survives_previous_join_completion() {
 
 #[tokio::test]
 async fn independent_join_key_progresses_while_callback_waits() {
-    let store = Arc::new(HashMapJoinStorage::<u32>::new(Duration::from_secs(3600), false));
+    let store = Arc::new(HashMapJoinStorage::<u32>::new(
+        Duration::from_secs(3600),
+        false,
+    ));
     let entered = Arc::new(Semaphore::new(0));
     let release = Arc::new(Semaphore::new(0));
     let observed = Arc::new(Mutex::new(Vec::new()));
@@ -100,7 +106,10 @@ async fn independent_join_key_progresses_while_callback_waits() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_completed_items_do_not_remove_replacements_or_lose_values() {
     for round in 0..20 {
-        let store = Arc::new(HashMapJoinStorage::<u32>::new(Duration::from_secs(3600), false));
+        let store = Arc::new(HashMapJoinStorage::<u32>::new(
+            Duration::from_secs(3600),
+            false,
+        ));
         let observed = Arc::new(Mutex::new(Vec::new()));
         let handler: JoinCallback<u32> = {
             let observed = observed.clone();

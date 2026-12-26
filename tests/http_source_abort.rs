@@ -121,7 +121,8 @@ fn fixture() -> (Arc<AxumDataSource>, axum::Router, Stream<u32>, Arc<Probe>) {
         stream: StreamConfig::new(1, "input"),
         endpoint_id: 4,
     };
-    let endpoint_config = HttpEndpointConfig { properties: Default::default(),
+    let endpoint_config = HttpEndpointConfig {
+        properties: Default::default(),
         id: 4,
         name: "request".into(),
         id_data_connector: 10,
@@ -129,7 +130,8 @@ fn fixture() -> (Arc<AxumDataSource>, axum::Router, Stream<u32>, Arc<Probe>) {
         http_method_type: HTTPMethodType::POST,
         path: "/request".into(),
     };
-    let connector_config = HttpDataConnectorConfig { properties: Default::default(),
+    let connector_config = HttpDataConnectorConfig {
+        properties: Default::default(),
         id: 10,
         name: "http".into(),
         host: "127.0.0.1".into(),
@@ -137,18 +139,20 @@ fn fixture() -> (Arc<AxumDataSource>, axum::Router, Stream<u32>, Arc<Probe>) {
         address: String::new(),
         use_dedicated_listener: false,
     };
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [input_config.clone().into()],
-            [],
-            [connector_config.clone().into()],
-            [endpoint_config.clone().into()],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [input_config.clone().into()],
+                [],
+                [connector_config.clone().into()],
+                [endpoint_config.clone().into()],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let source = AxumDataSource::new(environment.clone(), &connector_config);
     let input = InputStream::<u32, u32, String>::new(&input_config, environment.clone());
     let results = Stream::new(&StreamConfig::new(2, "results"), environment);
@@ -354,11 +358,24 @@ async fn datasource_stop_deadline_does_not_drop_disconnected_request_handlers() 
     )
     .await;
     let ended_before_release = probe.ended.try_acquire().is_ok();
-    assert!(stopped.expect("datasource ignored its shutdown deadline").is_err());
-    assert!(source.start(MessageContext::new()).await.is_err(), "cannot restart before drain");
+    assert!(
+        stopped
+            .expect("datasource ignored its shutdown deadline")
+            .is_err()
+    );
+    assert!(
+        source.start(MessageContext::new()).await.is_err(),
+        "cannot restart before drain"
+    );
     probe.release_end.add_permits(1);
-    source.stop(MessageContext::with_timeout(Duration::from_secs(5))).await.unwrap();
-    source.stop(MessageContext::with_timeout(Duration::from_secs(1))).await.unwrap();
+    source
+        .stop(MessageContext::with_timeout(Duration::from_secs(5)))
+        .await
+        .unwrap();
+    source
+        .stop(MessageContext::with_timeout(Duration::from_secs(1)))
+        .await
+        .unwrap();
     assert!(
         !ended_before_release,
         "blocked handler unexpectedly completed"

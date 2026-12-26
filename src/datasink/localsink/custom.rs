@@ -188,7 +188,11 @@ where
             Err(error) => {
                 crate::runtime::telemetry::record_error_if_present!(span.as_ref(), &error);
                 tracing::error!(%error, "sink BeginRequest failed");
-                let callback = self.sink_callback.read().expect("sink callback lock poisoned").clone();
+                let callback = self
+                    .sink_callback
+                    .read()
+                    .expect("sink callback lock poisoned")
+                    .clone();
                 if let Some(callback) = callback {
                     callback.done(context, value, &Err(error)).await;
                 }

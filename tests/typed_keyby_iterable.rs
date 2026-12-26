@@ -79,32 +79,36 @@ async fn typed_keyby_and_iterable_keep_live_streams_context_and_serde_in_every_c
                 },
             };
             let environment = RuntimeEnvironment::default();
-            environment.publish_runtime_config(Arc::new(
-                RuntimeConfig::from_parts(
-                    CallSemantics::FunctionCall,
-                    [],
-                    [
-                        RuntimeStreamConfig::from(root_config.clone()),
-                        RuntimeStreamConfig::from(iterable_config.clone()),
-                        RuntimeStreamConfig::from(key_config.clone()),
-                        RuntimeStreamConfig::from(capture_config),
-                    ],
-                    [PoolConfig { properties: Default::default(),
-                        name: "worker".into(),
-                        executors_count: 1,
-                        queue_capacity: 0,
-                    }],
-                    [],
-                    [],
-                    (1..4).map(|from| LinkConfig { properties: Default::default(),
-                        from,
-                        to: from + 1,
-                        call_semantics: semantics.clone(),
-                        order: 0,
-                    }),
-                )
-                .unwrap(),
-            )).expect("valid test configuration");
+            environment
+                .publish_runtime_config(Arc::new(
+                    RuntimeConfig::from_parts(
+                        CallSemantics::FunctionCall,
+                        [],
+                        [
+                            RuntimeStreamConfig::from(root_config.clone()),
+                            RuntimeStreamConfig::from(iterable_config.clone()),
+                            RuntimeStreamConfig::from(key_config.clone()),
+                            RuntimeStreamConfig::from(capture_config),
+                        ],
+                        [PoolConfig {
+                            properties: Default::default(),
+                            name: "worker".into(),
+                            executors_count: 1,
+                            queue_capacity: 0,
+                        }],
+                        [],
+                        [],
+                        (1..4).map(|from| LinkConfig {
+                            properties: Default::default(),
+                            from,
+                            to: from + 1,
+                            call_semantics: semantics.clone(),
+                            order: 0,
+                        }),
+                    )
+                    .unwrap(),
+                ))
+                .expect("valid test configuration");
             let fifo = if mode == 3 {
                 let pool = TaskPool::new("worker", environment.clone()).unwrap();
                 environment.register_task_pool(pool.clone()).unwrap();
@@ -181,12 +185,17 @@ async fn typed_keyby_and_iterable_keep_live_streams_context_and_serde_in_every_c
             values.sort_unstable();
             assert_eq!(values, vec![1, 2, 3, 4, 5, 6]);
             if let Some(pool) = fifo {
-                pool.stop(servicelib::runtime::common::MessageContext::new()).await;
+                pool.stop(servicelib::runtime::common::MessageContext::new())
+                    .await;
             }
             if let Some(pool) = priority {
-                pool.stop(servicelib::runtime::common::MessageContext::new()).await;
+                pool.stop(servicelib::runtime::common::MessageContext::new())
+                    .await;
             }
-            environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+            environment
+                .delay_pool()
+                .stop(servicelib::runtime::common::MessageContext::new())
+                .await;
             assert!(receiver.try_recv().is_err());
         }
     })

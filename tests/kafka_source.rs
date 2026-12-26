@@ -41,7 +41,8 @@ impl MapFunction<u32, u32> for Double {
 #[tokio::test]
 async fn disabled_kafka_datasource_keeps_endpoint_without_starting_transport() {
     let environment = RuntimeEnvironment::default();
-    let connector_config = KafkaDataConnectorConfig { properties: Default::default(),
+    let connector_config = KafkaDataConnectorConfig {
+        properties: Default::default(),
         id: 4,
         name: "kafka".to_owned(),
         brokers: "localhost:9092".to_owned(),
@@ -58,7 +59,8 @@ async fn disabled_kafka_datasource_keeps_endpoint_without_starting_transport() {
         stream: StreamConfig::new(1, "orders input"),
         endpoint_id: 2,
     };
-    let endpoint_config = KafkaEndpointConfig { properties: Default::default(),
+    let endpoint_config = KafkaEndpointConfig {
+        properties: Default::default(),
         enabled: false,
         id: 2,
         name: "orders topic".to_owned(),
@@ -70,18 +72,20 @@ async fn disabled_kafka_datasource_keeps_endpoint_without_starting_transport() {
         consumer_group: "orders".to_owned(),
         replication_factor: 1,
     };
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [input_config.clone().into()],
-            [],
-            [connector_config.into()],
-            [endpoint_config.into()],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [input_config.clone().into()],
+                [],
+                [connector_config.into()],
+                [endpoint_config.into()],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let input = InputStream::<u32, u32, String>::new(&input_config, environment.clone());
     let datasource = RdkafkaKafkaDataSource::from_input(&input).unwrap();
     let (finished, _wait_finished) = oneshot::channel();
@@ -106,8 +110,22 @@ struct Handler {
 
 #[async_trait]
 impl EndpointHandler<(), u32, u32, String> for Handler {
-    fn restore_checkpoint(&self, _: &MessageContext, _: &StreamContext<u32, u32, String>) -> Result<Option<std::collections::BTreeMap<i32, i64>>, Box<dyn std::error::Error + Send + Sync>> { Ok(None) }
-    async fn on_error(&self, context: MessageContext, stream: StreamContext<u32, u32, String>, error: HandlerError) {
+    fn restore_checkpoint(
+        &self,
+        _: &MessageContext,
+        _: &StreamContext<u32, u32, String>,
+    ) -> Result<
+        Option<std::collections::BTreeMap<i32, i64>>,
+        Box<dyn std::error::Error + Send + Sync>,
+    > {
+        Ok(None)
+    }
+    async fn on_error(
+        &self,
+        context: MessageContext,
+        stream: StreamContext<u32, u32, String>,
+        error: HandlerError,
+    ) {
         stream.error_collect(context, error.to_string()).await;
     }
     fn concurrency(&self, _stream: &StreamContext<u32, u32, String>) -> usize {
@@ -191,7 +209,8 @@ async fn kafka_source_correlates_result_then_commits_and_ends() {
     let (finished, wait_finished) = oneshot::channel();
     let endpoint = make_rdkafka_kafka_endpoint_consumer(
         input,
-        KafkaEndpointConfig { properties: Default::default(),
+        KafkaEndpointConfig {
+            properties: Default::default(),
             enabled: true,
             id: 2,
             name: "orders topic".to_owned(),
@@ -203,7 +222,8 @@ async fn kafka_source_correlates_result_then_commits_and_ends() {
             consumer_group: "orders".to_owned(),
             replication_factor: 1,
         },
-        KafkaDataConnectorConfig { properties: Default::default(),
+        KafkaDataConnectorConfig {
+            properties: Default::default(),
             id: 4,
             name: "kafka".to_owned(),
             brokers: "localhost:9092".to_owned(),

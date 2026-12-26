@@ -66,7 +66,8 @@ async fn accepted_cancelled_delay_still_executes_callback_once() {
         .await
         .unwrap()
         .unwrap();
-    pool.stop(servicelib::runtime::common::MessageContext::new()).await;
+    pool.stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -86,7 +87,8 @@ async fn admission_deadline_expedites_callback_without_restarting_delay() {
         .unwrap()
         .unwrap();
     assert_eq!(completed_at.duration_since(started), Duration::from_secs(2));
-    pool.stop(servicelib::runtime::common::MessageContext::new()).await;
+    pool.stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -123,7 +125,9 @@ async fn delay_admission_cancel_stop_race_preserves_exactly_accepted_callbacks()
         let stop_pool = pool.clone();
         let stop = tokio::spawn(async move {
             barrier.wait().await;
-            stop_pool.stop(servicelib::runtime::common::MessageContext::new()).await;
+            stop_pool
+                .stop(servicelib::runtime::common::MessageContext::new())
+                .await;
         });
 
         let accepted = tokio::time::timeout(Duration::from_secs(5), async {

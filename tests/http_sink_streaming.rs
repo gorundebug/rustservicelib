@@ -141,18 +141,20 @@ async fn check_retained_body(fail: bool) {
         stream: StreamConfig::new(2, "output"),
         endpoint_id: 3,
     };
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [source_config.clone().into(), sink_config.clone().into()],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [source_config.clone().into(), sink_config.clone().into()],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let source = Stream::new(&source_config, environment.clone());
     let sink = source
         .sink_with_result::<u32, String>(&sink_config)
@@ -169,7 +171,8 @@ async fn check_retained_body(fail: bool) {
     let release = Arc::new(Semaphore::new(0));
     make_endpoint_consumer(
         &sink,
-        HttpEndpointConfig { properties: Default::default(),
+        HttpEndpointConfig {
+            properties: Default::default(),
             id: 3,
             name: "response".into(),
             id_data_connector: 5,
@@ -177,7 +180,8 @@ async fn check_retained_body(fail: bool) {
             http_method_type: HTTPMethodType::GET,
             path: "/response".into(),
         },
-        HttpDataConnectorConfig { properties: Default::default(),
+        HttpDataConnectorConfig {
+            properties: Default::default(),
             id: 5,
             name: "test".into(),
             host: "test".into(),

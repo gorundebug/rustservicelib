@@ -65,9 +65,11 @@ fn test_environment(
     streams.extend(overrides);
     let config = OperatorTestConfig { streams, links };
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::new(&config).expect("valid operator test runtime config"),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::new(&config).expect("valid operator test runtime config"),
+        ))
+        .expect("valid test configuration");
     environment
 }
 
@@ -112,20 +114,27 @@ impl Consumer<i32> for OrderedDirectConsumer {
 async fn split_order_reorders_direct_awaited_branches() {
     for first_ordered in [false, true] {
         let links = vec![
-            LinkConfig { properties: Default::default(),
+            LinkConfig {
+                properties: Default::default(),
                 from: 2,
                 to: 3,
                 call_semantics: CallSemantics::FunctionCall,
                 order: if first_ordered { 1 } else { 2 },
             },
-            LinkConfig { properties: Default::default(),
+            LinkConfig {
+                properties: Default::default(),
                 from: 2,
                 to: 4,
                 call_semantics: CallSemantics::FunctionCall,
                 order: if first_ordered { 2 } else { 1 },
             },
         ];
-        let environment = test_environment(vec![RuntimeStreamConfig::Split(StreamConfig::new(2, "Split").into())], links);
+        let environment = test_environment(
+            vec![RuntimeStreamConfig::Split(
+                StreamConfig::new(2, "Split").into(),
+            )],
+            links,
+        );
         let input = servicelib::operators::InputStream::<i32, (), ()>::new(
             &InputStreamConfig {
                 stream: StreamConfig::new(1, "Input"),
@@ -321,9 +330,11 @@ fn stream_keeps_its_immutable_identity_across_runtime_snapshots() {
         ))],
         links: Vec::new(),
     };
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::new(&replacement).expect("valid replacement snapshot"),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::new(&replacement).expect("valid replacement snapshot"),
+        ))
+        .expect("valid test configuration");
 
     assert_eq!(stream.name(), "Stream 1");
 }
@@ -435,10 +446,14 @@ async fn link_stream_can_bind_its_source_after_graph_construction() {
 async fn convert_emits_native_converted_value() {
     let environment = test_environment(Vec::new(), Vec::new());
     let source = Stream::new(&StreamConfig::new(1, "Input"), environment);
-    let converted = source.convert::<u64>(&StreamConfig::new(2, "Convert").into()).unwrap();
+    let converted = source
+        .convert::<u64>(&StreamConfig::new(2, "Convert").into())
+        .unwrap();
     let capture = Arc::new(Capture::default());
     converted.set_consumer(Arc::clone(&capture), 3);
-    source.emit(MessageContext::new(), Payload::new(42u32)).await;
+    source
+        .emit(MessageContext::new(), Payload::new(42u32))
+        .await;
     assert_eq!(*capture.0.lock().unwrap()[0].1, 42u64);
 }
 
@@ -471,13 +486,15 @@ async fn split_shares_payload_and_dispatches_async_branch_first() {
     let environment = test_environment(
         Vec::new(),
         vec![
-            LinkConfig { properties: Default::default(),
+            LinkConfig {
+                properties: Default::default(),
                 from: 2,
                 to: 3,
                 call_semantics: CallSemantics::ParallelCall,
                 order: 0,
             },
-            LinkConfig { properties: Default::default(),
+            LinkConfig {
+                properties: Default::default(),
                 from: 2,
                 to: 4,
                 call_semantics: CallSemantics::FunctionCall,
@@ -653,7 +670,10 @@ impl JoinFunction<String, i32, i32, i32> for SumJoin {
 #[tokio::test]
 async fn inner_join_waits_for_both_sides_and_removes_processed_key() {
     let join_config = JoinStreamConfig {
-        join_storage: servicelib::runtime::config::JoinStorageGroup { hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}), ..Default::default() },
+        join_storage: servicelib::runtime::config::JoinStorageGroup {
+            hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}),
+            ..Default::default()
+        },
         stream: StreamConfig::new(3, "Join"),
         join_type: JoinType::Inner,
         ttl: Duration::from_secs(1),
@@ -722,7 +742,10 @@ impl JoinFunction<String, i32, i32, usize> for EmitOnExpiry {
 #[tokio::test]
 async fn join_invokes_the_same_callback_when_ttl_expires() {
     let join_config = JoinStreamConfig {
-        join_storage: servicelib::runtime::config::JoinStorageGroup { hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}), ..Default::default() },
+        join_storage: servicelib::runtime::config::JoinStorageGroup {
+            hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}),
+            ..Default::default()
+        },
         stream: StreamConfig::new(3, "Join"),
         join_type: JoinType::Outer,
         ttl: Duration::from_millis(10),
@@ -787,7 +810,10 @@ impl MultiJoinFunction<String, String> for ThreeWayJoin {
 #[tokio::test]
 async fn multi_join_accepts_heterogeneous_typed_inputs() {
     let join_config = MultiJoinStreamConfig {
-        join_storage: servicelib::runtime::config::JoinStorageGroup { hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}), ..Default::default() },
+        join_storage: servicelib::runtime::config::JoinStorageGroup {
+            hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}),
+            ..Default::default()
+        },
         stream: StreamConfig::new(4, "MultiJoin"),
         ttl: Duration::from_secs(1),
         renew_ttl: false,

@@ -9,8 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use callback_store::CallbackStore;
 use async_trait::async_trait;
+use callback_store::CallbackStore;
 use tokio::sync::{Mutex as AsyncMutex, RwLock};
 use tokio_util::sync::CancellationToken;
 use tracing_opentelemetry::OpenTelemetrySpanExt;

@@ -147,21 +147,23 @@ async fn check_substream_tracing(sampled: bool, enabled: bool) {
     result_config.value_type = Some("uint32".to_owned());
     let entry_config = SubStreamConfig::from(entry_config);
     let result_config = MapStreamConfig::from(result_config);
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                RuntimeStreamConfig::from(entry_config.clone()),
-                RuntimeStreamConfig::from(result_config.clone()),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    RuntimeStreamConfig::from(entry_config.clone()),
+                    RuntimeStreamConfig::from(result_config.clone()),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let entry = SubStream::<u32, u32>::new(&entry_config, environment.clone());
     let result = entry
         .stream()

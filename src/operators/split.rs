@@ -160,8 +160,12 @@ where
             }
         }
         order.sort_by_key(|index| {
-            let position = self.links.stream(*index)
-                .link_collector().expect("split link was validated").order();
+            let position = self
+                .links
+                .stream(*index)
+                .link_collector()
+                .expect("split link was validated")
+                .order();
             (position == 0, position)
         });
         self.dispatch_order

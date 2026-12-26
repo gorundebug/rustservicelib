@@ -8,7 +8,9 @@ use std::sync::{
 use servicelib::{
     Collect, Consumer, MessageContext, Payload, Stream,
     runtime::{
-        config::{CallSemantics, MapStreamConfig, RuntimeConfig, RuntimeStreamConfig, StreamConfig},
+        config::{
+            CallSemantics, MapStreamConfig, RuntimeConfig, RuntimeStreamConfig, StreamConfig,
+        },
         environment::RuntimeEnvironment,
     },
 };
@@ -53,21 +55,23 @@ async fn static_chain_depth_does_not_expand_the_callers_future_or_spawn_tasks() 
             config
         })
         .collect();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            configs
-                .iter()
-                .cloned()
-                .map(|config| RuntimeStreamConfig::from(MapStreamConfig::from(config))),
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                configs
+                    .iter()
+                    .cloned()
+                    .map(|config| RuntimeStreamConfig::from(MapStreamConfig::from(config))),
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let streams: Vec<_> = configs[..33]
         .iter()
         .map(|config| Stream::<u64>::new(config, environment.clone()))
@@ -140,5 +144,8 @@ async fn static_chain_depth_does_not_expand_the_callers_future_or_spawn_tasks() 
     output.collect(context.clone(), 12345).await;
     streams[0].emit(context, Payload::new(12345)).await;
     assert_eq!(calls.load(Ordering::Relaxed), 2);
-    environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+    environment
+        .delay_pool()
+        .stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }

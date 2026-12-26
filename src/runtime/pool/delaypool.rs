@@ -174,7 +174,6 @@ impl DelayPool {
         Ok(())
     }
 
-
     pub async fn stop(&self, context: MessageContext) {
         {
             let mut state = self.state.lock().await;
@@ -213,12 +212,16 @@ mod task_storage_tests {
         // Cell deliberately makes this future !Sync. Admission only requires
         // Send, including while the timer borrows its scheduled callback.
         let local = Cell::new(0);
-        pool.delay(MessageContext::new(), Duration::from_millis(1), async move {
-            local.set(1);
-            tokio::task::yield_now().await;
-            local.set(local.get() + 1);
-            result.store(local.get(), Ordering::Release);
-        })
+        pool.delay(
+            MessageContext::new(),
+            Duration::from_millis(1),
+            async move {
+                local.set(1);
+                tokio::task::yield_now().await;
+                local.set(local.get() + 1);
+                result.store(local.get(), Ordering::Release);
+            },
+        )
         .await
         .unwrap();
         tokio::time::timeout(Duration::from_secs(5), pool.stop(MessageContext::new()))

@@ -160,7 +160,10 @@ where
         message_id: impl Into<String>,
         callback: ResultCallback<HandlerState, T, R, E>,
     ) {
-        let mut callbacks = self.callbacks.lock().expect("Kafka result callbacks lock poisoned");
+        let mut callbacks = self
+            .callbacks
+            .lock()
+            .expect("Kafka result callbacks lock poisoned");
         let Some(active) = callbacks.as_mut() else {
             drop(callbacks);
             return;
@@ -171,7 +174,11 @@ where
     }
 
     fn close(&self) {
-        let callbacks = self.callbacks.lock().expect("Kafka result callbacks lock poisoned").take();
+        let callbacks = self
+            .callbacks
+            .lock()
+            .expect("Kafka result callbacks lock poisoned")
+            .take();
         // Break self-captures after result handlers retire, outside the mutex.
         drop(callbacks);
     }
@@ -198,7 +205,11 @@ where
     /// None retains broker positions; Some enables strict checkpoint restoration.
     /// Called before startup and assignments. Read available restored state;
     /// the prefix may be committed, but no later message is acknowledged.
-    fn restore_checkpoint(&self, context: &MessageContext, stream: &StreamContext<T, R, E>) -> HandlerResult<Option<CheckpointOffsets>>;
+    fn restore_checkpoint(
+        &self,
+        context: &MessageContext,
+        stream: &StreamContext<T, R, E>,
+    ) -> HandlerResult<Option<CheckpointOffsets>>;
 
     fn concurrency(&self, stream: &StreamContext<T, R, E>) -> usize;
 
@@ -512,12 +523,17 @@ impl RdkafkaKafkaDataSource {
     // The lifecycle gate serializes callers. Ownership is recorded before each
     // start await so even a dropped startup future can be cleaned up by stop.
     async fn stop_active_endpoints(&self, context: &MessageContext) -> RuntimeResult<()> {
-        let endpoints = self.active_endpoints.lock()
-            .expect("Kafka active endpoints lock poisoned").clone();
+        let endpoints = self
+            .active_endpoints
+            .lock()
+            .expect("Kafka active endpoints lock poisoned")
+            .clone();
         let mut first_error = None;
         for endpoint in endpoints.iter().rev() {
             match endpoint.stop(context.clone()).await {
-                Ok(()) => self.active_endpoints.lock()
+                Ok(()) => self
+                    .active_endpoints
+                    .lock()
                     .expect("Kafka active endpoints lock poisoned")
                     .retain(|active| !Arc::ptr_eq(active, endpoint)),
                 Err(error) => {
@@ -543,15 +559,21 @@ impl Lifecycle for RdkafkaKafkaDataSource {
             gate = self.lifecycle.lock() => gate,
         };
         {
-            let mut state = self.state.lock().expect("Kafka datasource state lock poisoned");
+            let mut state = self
+                .state
+                .lock()
+                .expect("Kafka datasource state lock poisoned");
             match *state {
                 0 => *state = 1,
                 1 => return Err(RuntimeError::ResourceAlreadyStarted(self.name.clone())),
                 _ => return Err(RuntimeError::ResourceStopped(self.name.clone())),
             }
         }
-        let endpoints = self.endpoints.lock()
-            .expect("Kafka datasource endpoints lock poisoned").clone();
+        let endpoints = self
+            .endpoints
+            .lock()
+            .expect("Kafka datasource endpoints lock poisoned")
+            .clone();
         let topics = tokio::select! {
             biased;
             () = context.cancelled() => Err(RuntimeError::ContextCancelled),
@@ -560,17 +582,29 @@ impl Lifecycle for RdkafkaKafkaDataSource {
             }
         };
         if let Err(error) = topics {
-            *self.state.lock().expect("Kafka datasource state lock poisoned") = 0;
+            *self
+                .state
+                .lock()
+                .expect("Kafka datasource state lock poisoned") = 0;
             return Err(error);
         }
         for endpoint in endpoints {
-            self.active_endpoints.lock().expect("Kafka active endpoints lock poisoned")
+            self.active_endpoints
+                .lock()
+                .expect("Kafka active endpoints lock poisoned")
                 .push(Arc::clone(&endpoint));
             if let Err(error) = endpoint.start(context.clone()).await {
-                *self.state.lock().expect("Kafka datasource state lock poisoned") = 3;
+                *self
+                    .state
+                    .lock()
+                    .expect("Kafka datasource state lock poisoned") = 3;
                 match self.stop_active_endpoints(&context).await {
-                    Ok(()) => *self.state.lock()
-                        .expect("Kafka datasource state lock poisoned") = 2,
+                    Ok(()) => {
+                        *self
+                            .state
+                            .lock()
+                            .expect("Kafka datasource state lock poisoned") = 2
+                    }
                     Err(cleanup_error) => tracing::warn!(
                         error = %cleanup_error,
                         "Kafka startup rollback incomplete; endpoints remain owned for stop retry"
@@ -589,14 +623,20 @@ impl Lifecycle for RdkafkaKafkaDataSource {
             () = context.cancelled() => return Err(RuntimeError::ContextCancelled),
         };
         {
-            let mut state = self.state.lock().expect("Kafka datasource state lock poisoned");
+            let mut state = self
+                .state
+                .lock()
+                .expect("Kafka datasource state lock poisoned");
             if *state == 2 {
                 return Ok(());
             }
             *state = 3;
         }
         self.stop_active_endpoints(&context).await?;
-        *self.state.lock().expect("Kafka datasource state lock poisoned") = 2;
+        *self
+            .state
+            .lock()
+            .expect("Kafka datasource state lock poisoned") = 2;
         Ok(())
     }
 }
@@ -751,13 +791,20 @@ where
         }
         let context = context.child();
         let assignments = Assignments::new();
-        let commit_timeout = Duration::from_millis(if connector.dial_timeout > 0.0 { connector.dial_timeout.ceil() as u64 } else { 60_000 });
+        let commit_timeout = Duration::from_millis(if connector.dial_timeout > 0.0 {
+            connector.dial_timeout.ceil() as u64
+        } else {
+            60_000
+        });
         let checkpoint_handler = Arc::clone(&self.endpoint_consumer.handler);
         let checkpoint_stream = self.endpoint_consumer.stream_context.clone();
         let checkpoint_owner = context.clone();
-        let restore: Restore = Arc::new(move || checkpoint_handler.restore_checkpoint(&checkpoint_owner, &checkpoint_stream));
+        let restore: Restore = Arc::new(move || {
+            checkpoint_handler.restore_checkpoint(&checkpoint_owner, &checkpoint_stream)
+        });
         let mut config = make_client_config(connector)?;
-        config.set("group.id", &endpoint.consumer_group)
+        config
+            .set("group.id", &endpoint.consumer_group)
             .set("isolation.level", "read_committed")
             .set("enable.auto.commit", "true")
             .set("enable.auto.offset.store", "false");
@@ -777,44 +824,73 @@ where
             let initialize = async {
                 let initial_restore = Arc::clone(&restore);
                 let initial = tokio::task::spawn_blocking(move || initial_restore())
-                    .await.map_err(|e| RuntimeError::Transport(e.to_string()))?
+                    .await
+                    .map_err(|e| RuntimeError::Transport(e.to_string()))?
                     .map_err(|e| RuntimeError::Transport(e.to_string()))?;
                 if context.is_cancelled() || stop.is_cancelled() {
                     return Err(RuntimeError::ContextCancelled);
                 }
-                super::checkpoint::validate(&initial).map_err(|e| RuntimeError::Transport(e.to_string()))?;
+                super::checkpoint::validate(&initial)
+                    .map_err(|e| RuntimeError::Transport(e.to_string()))?;
                 let restoring = initial.is_some();
-                config.set("auto.offset.reset", if restoring { "error" } else { "earliest" });
-                let checkpoint_context = CheckpointContext::new(statistics, restore, restoring,
-                    topic.clone(), context.clone(), Arc::clone(&assignments));
+                config.set(
+                    "auto.offset.reset",
+                    if restoring { "error" } else { "earliest" },
+                );
+                let checkpoint_context = CheckpointContext::new(
+                    statistics,
+                    restore,
+                    restoring,
+                    topic.clone(),
+                    context.clone(),
+                    Arc::clone(&assignments),
+                );
                 let native_topic = topic.clone();
                 let consumer = tokio::task::spawn_blocking(move || {
-                    let consumer = Arc::new(config.create_with_context::<_, BaseConsumer<_>>(checkpoint_context)
-                        .map_err(|e| RuntimeError::Transport(e.to_string()))?);
-                    consumer.subscribe(&[&native_topic]).map_err(|e| RuntimeError::Transport(e.to_string()))?;
+                    let consumer = Arc::new(
+                        config
+                            .create_with_context::<_, BaseConsumer<_>>(checkpoint_context)
+                            .map_err(|e| RuntimeError::Transport(e.to_string()))?,
+                    );
+                    consumer
+                        .subscribe(&[&native_topic])
+                        .map_err(|e| RuntimeError::Transport(e.to_string()))?;
                     RuntimeResult::Ok(consumer)
-                }).await.map_err(|e| RuntimeError::Transport(e.to_string()))??;
+                })
+                .await
+                .map_err(|e| RuntimeError::Transport(e.to_string()))??;
                 *consumer_slot.lock().await = Some(Arc::clone(&consumer));
                 RuntimeResult::Ok((consumer, restoring))
-            }.await;
+            }
+            .await;
             let (consumer, restoring) = match initialize {
                 Ok(value) => value,
                 Err(error) => {
                     if !context.is_cancelled() && !stop.is_cancelled() {
-                        endpoint_consumer.handler.on_error(context.clone(), endpoint_consumer.stream_context.clone(), error.to_string().into()).await;
+                        endpoint_consumer
+                            .handler
+                            .on_error(
+                                context.clone(),
+                                endpoint_consumer.stream_context.clone(),
+                                error.to_string().into(),
+                            )
+                            .await;
                     }
                     context.cancel();
                     return;
                 }
             };
 
-            let mut lanes: HashMap<(String, i32, u64), mpsc::Sender<ConsumerMessage>> = HashMap::new();
+            let mut lanes: HashMap<(String, i32, u64), mpsc::Sender<ConsumerMessage>> =
+                HashMap::new();
             let mut lane_tasks = JoinSet::new();
             let mut assignment_revision = 0;
             loop {
                 let native = Arc::clone(&consumer);
                 let mut poll = tokio::task::spawn_blocking(move || {
-                    native.poll(Duration::from_millis(100)).map(|value| value.map(|message| message.detach()))
+                    native
+                        .poll(Duration::from_millis(100))
+                        .map(|value| value.map(|message| message.detach()))
                 });
                 let message = tokio::select! {
                     biased;
@@ -856,12 +932,18 @@ where
                 let offset = message.offset();
                 let revision = assignments.revision();
                 if revision != assignment_revision {
-                    lanes.retain(|(_, partition, generation), _| assignments.current(*partition, *generation));
+                    lanes.retain(|(_, partition, generation), _| {
+                        assignments.current(*partition, *generation)
+                    });
                     while lane_tasks.try_join_next().is_some() {}
                     assignment_revision = revision;
                 }
-                let Some((generation, partition_context)) = assignments.get(partition) else { continue; };
-                if partition_context.is_cancelled() { continue; }
+                let Some((generation, partition_context)) = assignments.get(partition) else {
+                    continue;
+                };
+                if partition_context.is_cancelled() {
+                    continue;
+                }
                 let key = message.key().map(ToOwned::to_owned);
                 let value = message.payload().unwrap_or_default().to_vec();
                 let transport_metadata = message
@@ -906,16 +988,33 @@ where
                     let topic = commit_topic.clone();
                     let context = commit_context.clone();
                     async move {
-                        let consumer = consumer.upgrade().ok_or("Kafka consumer stopped before commit")?;
-                        super::commit::commit(consumer, assignments, topic, partition, generation, offset, context, commit_timeout).await
+                        let consumer = consumer
+                            .upgrade()
+                            .ok_or("Kafka consumer stopped before commit")?;
+                        super::commit::commit(
+                            consumer,
+                            assignments,
+                            topic,
+                            partition,
+                            generation,
+                            offset,
+                            context,
+                            commit_timeout,
+                        )
+                        .await
                     }
                 };
                 let mark_consumer = Arc::downgrade(&consumer);
                 let mark_topic = topic.clone();
                 let mark_assignments = Arc::clone(&assignments);
                 let mark_message = move |_metadata: String| {
-                    let Some(consumer) = mark_consumer.upgrade() else { return; };
-                    let _ = mark_assignments.acknowledge(partition, generation, || { consumer.store_offset(&mark_topic, partition, offset + 1)?; Ok(()) });
+                    let Some(consumer) = mark_consumer.upgrade() else {
+                        return;
+                    };
+                    let _ = mark_assignments.acknowledge(partition, generation, || {
+                        consumer.store_offset(&mark_topic, partition, offset + 1)?;
+                        Ok(())
+                    });
                 };
                 let lane_key = (topic.clone(), partition, generation);
                 let sender = lanes.entry(lane_key).or_insert_with(|| {
@@ -984,12 +1083,19 @@ where
             // Do not leave admitted native commit waiters or group-close polling
             // behind a successful Stop. The public Stop still bounds its wait
             // and retains this task for a subsequent join on caller cancellation.
-            let _commits = assignments.commits.clone().acquire_many_owned(super::commit::MAX_COMMITS).await;
+            let _commits = assignments
+                .commits
+                .clone()
+                .acquire_many_owned(super::commit::MAX_COMMITS)
+                .await;
             let _ = tokio::task::spawn_blocking(move || {
                 if !consumer.closed() && consumer.close_queue().is_ok() {
-                    while !consumer.closed() { consumer.poll(Duration::from_millis(100)); }
+                    while !consumer.closed() {
+                        consumer.poll(Duration::from_millis(100));
+                    }
                 }
-            }).await;
+            })
+            .await;
         }));
         Ok(())
     }
@@ -1018,7 +1124,8 @@ where
         }
         *self.context.lock().await = None;
         if let Some(consumer) = self.consumer.lock().await.take() {
-            tokio::task::spawn_blocking(move || drop(consumer)).await
+            tokio::task::spawn_blocking(move || drop(consumer))
+                .await
                 .map_err(|e| RuntimeError::Transport(e.to_string()))?;
         }
         Ok(())
@@ -1083,7 +1190,11 @@ where
         let _ = self.endpoint_request_outcome(context, message).await;
     }
 
-    async fn endpoint_request_outcome(&self, context: MessageContext, message: ConsumerMessage) -> HandlerResult {
+    async fn endpoint_request_outcome(
+        &self,
+        context: MessageContext,
+        message: ConsumerMessage,
+    ) -> HandlerResult {
         if !self.acquire_concurrency().await {
             return Err("Kafka source stopped before request admission".into());
         }
@@ -1573,10 +1684,16 @@ mod callback_retirement_tests {
         let weak = Arc::downgrade(&context);
         for id in ["self", "late"] {
             let captured = Arc::clone(&context);
-            context.set_result_callback(id, Arc::new(move |_, _, _, _| {
-                let captured = Arc::clone(&captured);
-                Box::pin(async move { drop(captured); true })
-            }));
+            context.set_result_callback(
+                id,
+                Arc::new(move |_, _, _, _| {
+                    let captured = Arc::clone(&captured);
+                    Box::pin(async move {
+                        drop(captured);
+                        true
+                    })
+                }),
+            );
             if id == "self" {
                 context.close();
             }

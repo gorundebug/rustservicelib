@@ -38,15 +38,32 @@ pub struct JoinStorageGroup {
 
 impl JoinStorageGroup {
     pub fn validate(&self) -> RuntimeResult<()> {
-        let count = usize::from(self.hash_map.is_some()) + usize::from(self.rocksdb.is_some()) + usize::from(self.aerospike.is_some());
+        let count = usize::from(self.hash_map.is_some())
+            + usize::from(self.rocksdb.is_some())
+            + usize::from(self.aerospike.is_some());
         if count != 1 {
-            return Err(RuntimeError::InvalidConfiguration("exactly one join storage must be specified".into()));
+            return Err(RuntimeError::InvalidConfiguration(
+                "exactly one join storage must be specified".into(),
+            ));
         }
-        if self.rocksdb.as_ref().is_some_and(|config| config.path.trim().is_empty()) {
-            return Err(RuntimeError::InvalidConfiguration("RocksDB path is required".into()));
+        if self
+            .rocksdb
+            .as_ref()
+            .is_some_and(|config| config.path.trim().is_empty())
+        {
+            return Err(RuntimeError::InvalidConfiguration(
+                "RocksDB path is required".into(),
+            ));
         }
-        if self.aerospike.as_ref().is_some_and(|config| config.hosts.trim().is_empty() || config.namespace.trim().is_empty() || config.set.trim().is_empty() || config.timeout_ms <= 0) {
-            return Err(RuntimeError::InvalidConfiguration("Aerospike hosts, namespace, set and positive timeoutMs are required".into()));
+        if self.aerospike.as_ref().is_some_and(|config| {
+            config.hosts.trim().is_empty()
+                || config.namespace.trim().is_empty()
+                || config.set.trim().is_empty()
+                || config.timeout_ms <= 0
+        }) {
+            return Err(RuntimeError::InvalidConfiguration(
+                "Aerospike hosts, namespace, set and positive timeoutMs are required".into(),
+            ));
         }
         Ok(())
     }

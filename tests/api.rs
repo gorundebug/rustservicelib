@@ -1,7 +1,4 @@
-use servicelib::api::{
-    CallSemantics, KubernetesWorkloadType, ProgrammingLanguage,
-    StreamApp,
-};
+use servicelib::api::{CallSemantics, KubernetesWorkloadType, ProgrammingLanguage, StreamApp};
 
 #[test]
 fn framework_api_deserializes_the_canonical_wire_shape() {
@@ -55,11 +52,21 @@ fn framework_api_deserializes_the_canonical_wire_shape() {
         KubernetesWorkloadType::Deployment
     );
     assert_eq!(
-        app.data_connectors[0].implementations.as_ref().unwrap().get("rust").map(String::as_str),
+        app.data_connectors[0]
+            .implementations
+            .as_ref()
+            .unwrap()
+            .get("rust")
+            .map(String::as_str),
         Some("rust/axum")
     );
     assert_eq!(
-        app.data_connectors[0].implementations.as_ref().unwrap().get("external").map(String::as_str),
+        app.data_connectors[0]
+            .implementations
+            .as_ref()
+            .unwrap()
+            .get("external")
+            .map(String::as_str),
         Some("custom/http")
     );
 }

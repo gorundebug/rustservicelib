@@ -756,7 +756,6 @@ impl RuntimeEnvironment {
             .unwrap_or_else(|| self.runtime_config().default_call_semantics().clone())
     }
 
-
     pub fn register_task_pool(&self, pool: Arc<TaskPool>) -> RuntimeResult<()> {
         pool.configure_metrics(self)?;
         let name = pool.name().to_owned();

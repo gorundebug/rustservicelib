@@ -187,21 +187,23 @@ async fn check(scenario: Scenario) {
         stream: StreamConfig::new(2, "sink"),
         endpoint_id: 3,
     };
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                StreamConfig::new(1, "source").into(),
-                sink_config.clone().into(),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    StreamConfig::new(1, "source").into(),
+                    sink_config.clone().into(),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let source = Stream::new(&StreamConfig::new(1, "source"), environment);
     let sink = source
         .sink_with_result::<u32, String>(&sink_config)
@@ -209,7 +211,8 @@ async fn check(scenario: Scenario) {
     let observations = Observations::new();
     make_endpoint_consumer(
         &sink,
-        HttpEndpointConfig { properties: Default::default(),
+        HttpEndpointConfig {
+            properties: Default::default(),
             id: 3,
             name: "body".to_owned(),
             id_data_connector: 4,
@@ -217,7 +220,8 @@ async fn check(scenario: Scenario) {
             http_method_type: HTTPMethodType::GET,
             path: "/body".to_owned(),
         },
-        HttpDataConnectorConfig { properties: Default::default(),
+        HttpDataConnectorConfig {
+            properties: Default::default(),
             id: 4,
             name: "fixture".to_owned(),
             host: "fixture".to_owned(),

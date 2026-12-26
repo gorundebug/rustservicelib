@@ -34,21 +34,23 @@ fn environment() -> (RuntimeEnvironment, SubStreamConfig, MapStreamConfig) {
     let entry = SubStreamConfig::from(entry);
     let output = MapStreamConfig::from(output);
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                RuntimeStreamConfig::from(entry.clone()),
-                RuntimeStreamConfig::from(output.clone()),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    RuntimeStreamConfig::from(entry.clone()),
+                    RuntimeStreamConfig::from(output.clone()),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     (environment, entry, output)
 }
 

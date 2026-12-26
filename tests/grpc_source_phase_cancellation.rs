@@ -183,31 +183,35 @@ fn fixture(mode: GrpcMethodType, with_result: bool, phase: Phase) -> (Invoke, Ar
         stream: StreamConfig::new(1, "input"),
         endpoint_id: 4,
     };
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [config.clone().into()],
-            [],
-            [GrpcDataConnectorConfig { properties: Default::default(),
-                id: 10,
-                name: "grpc".into(),
-                address: "http://localhost".into(),
-                connections_count: 1,
-            }
-            .into()],
-            [GrpcEndpointConfig { properties: Default::default(),
-                id: 4,
-                name: "request".into(),
-                id_data_connector: 10,
-                tracing_enabled: false,
-                grpc_method_type: mode,
-            }
-            .into()],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [config.clone().into()],
+                [],
+                [GrpcDataConnectorConfig {
+                    properties: Default::default(),
+                    id: 10,
+                    name: "grpc".into(),
+                    address: "http://localhost".into(),
+                    connections_count: 1,
+                }
+                .into()],
+                [GrpcEndpointConfig {
+                    properties: Default::default(),
+                    id: 4,
+                    name: "request".into(),
+                    id_data_connector: 10,
+                    tracing_enabled: false,
+                    grpc_method_type: mode,
+                }
+                .into()],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let input = InputStream::<u32, u32, String>::new(&config, environment.clone());
     if with_result {
         input

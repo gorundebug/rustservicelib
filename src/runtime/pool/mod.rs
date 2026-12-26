@@ -5,8 +5,8 @@ mod taskpool;
 
 use std::{any::Any, future::Future, panic::AssertUnwindSafe};
 
-use futures::FutureExt;
 pub use delaypool::DelayPool;
+use futures::FutureExt;
 pub use prioritytaskpool::PriorityTaskPool;
 pub use taskpool::{BoxTask, TaskPool};
 

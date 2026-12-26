@@ -34,7 +34,8 @@ async fn disabled_kafka_sink_owns_endpoints_without_contacting_broker() {
         stream: StreamConfig::new(2, "publish orders"),
         endpoint_id: 3,
     };
-    let connector_config = KafkaDataConnectorConfig { properties: Default::default(),
+    let connector_config = KafkaDataConnectorConfig {
+        properties: Default::default(),
         id: 5,
         name: "kafka".to_owned(),
         brokers: "localhost:9092".to_owned(),
@@ -47,7 +48,8 @@ async fn disabled_kafka_sink_owns_endpoints_without_contacting_broker() {
         username: String::new(),
         password: String::new(),
     };
-    let endpoint_config = KafkaEndpointConfig { properties: Default::default(),
+    let endpoint_config = KafkaEndpointConfig {
+        properties: Default::default(),
         enabled: false,
         id: 3,
         name: "orders topic".to_owned(),
@@ -59,21 +61,23 @@ async fn disabled_kafka_sink_owns_endpoints_without_contacting_broker() {
         consumer_group: String::new(),
         replication_factor: 1,
     };
-    environment.publish_runtime_config(Arc::new(
-        servicelib::runtime::config::RuntimeConfig::from_parts(
-            servicelib::runtime::config::CallSemantics::FunctionCall,
-            [],
-            [
-                StreamConfig::new(1, "orders").into(),
-                sink_config.clone().into(),
-            ],
-            [],
-            [connector_config.clone().into()],
-            [endpoint_config.into()],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            servicelib::runtime::config::RuntimeConfig::from_parts(
+                servicelib::runtime::config::CallSemantics::FunctionCall,
+                [],
+                [
+                    StreamConfig::new(1, "orders").into(),
+                    sink_config.clone().into(),
+                ],
+                [],
+                [connector_config.clone().into()],
+                [endpoint_config.into()],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let source = Stream::new(&StreamConfig::new(1, "orders"), environment);
     let sink_stream = source
         .sink_with_result::<u32, String>(&sink_config)
@@ -105,7 +109,8 @@ async fn kafka_sink_shares_one_endpoint_between_independent_sink_streams() {
         stream: StreamConfig::new(4, "second publish"),
         endpoint_id: 3,
     };
-    let connector_config = KafkaDataConnectorConfig { properties: Default::default(),
+    let connector_config = KafkaDataConnectorConfig {
+        properties: Default::default(),
         id: 5,
         name: "kafka".to_owned(),
         brokers: "localhost:9092".to_owned(),
@@ -118,7 +123,8 @@ async fn kafka_sink_shares_one_endpoint_between_independent_sink_streams() {
         username: String::new(),
         password: String::new(),
     };
-    let endpoint_config = KafkaEndpointConfig { properties: Default::default(),
+    let endpoint_config = KafkaEndpointConfig {
+        properties: Default::default(),
         enabled: false,
         id: 3,
         name: "orders topic".to_owned(),
@@ -130,23 +136,25 @@ async fn kafka_sink_shares_one_endpoint_between_independent_sink_streams() {
         consumer_group: String::new(),
         replication_factor: 1,
     };
-    environment.publish_runtime_config(Arc::new(
-        servicelib::runtime::config::RuntimeConfig::from_parts(
-            servicelib::runtime::config::CallSemantics::FunctionCall,
-            [],
-            [
-                StreamConfig::new(1, "first source").into(),
-                first_sink_config.clone().into(),
-                StreamConfig::new(6, "second source").into(),
-                second_sink_config.clone().into(),
-            ],
-            [],
-            [connector_config.into()],
-            [endpoint_config.into()],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            servicelib::runtime::config::RuntimeConfig::from_parts(
+                servicelib::runtime::config::CallSemantics::FunctionCall,
+                [],
+                [
+                    StreamConfig::new(1, "first source").into(),
+                    first_sink_config.clone().into(),
+                    StreamConfig::new(6, "second source").into(),
+                    second_sink_config.clone().into(),
+                ],
+                [],
+                [connector_config.into()],
+                [endpoint_config.into()],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let first_source = Stream::new(&StreamConfig::new(1, "first source"), environment.clone());
     let second_source = Stream::new(&StreamConfig::new(6, "second source"), environment);
     let first_sink = first_source
@@ -266,7 +274,8 @@ async fn kafka_sink_preserves_lifecycle_partition_and_delivery_result() {
     let events = Arc::new(Mutex::new(Vec::new()));
     make_endpoint_consumer(
         &sink,
-        KafkaEndpointConfig { properties: Default::default(),
+        KafkaEndpointConfig {
+            properties: Default::default(),
             enabled: true,
             id: 3,
             name: "orders topic".to_owned(),
@@ -278,7 +287,8 @@ async fn kafka_sink_preserves_lifecycle_partition_and_delivery_result() {
             consumer_group: String::new(),
             replication_factor: 1,
         },
-        KafkaDataConnectorConfig { properties: Default::default(),
+        KafkaDataConnectorConfig {
+            properties: Default::default(),
             id: 5,
             name: "kafka".to_owned(),
             brokers: "localhost:9092".to_owned(),

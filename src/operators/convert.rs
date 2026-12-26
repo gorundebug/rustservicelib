@@ -8,7 +8,10 @@ use crate::runtime::{
     stream::Stream,
 };
 
-pub fn create<R: Send + Sync + 'static>(config: &ConvertStreamConfig, environment: RuntimeEnvironment) -> Stream<R> {
+pub fn create<R: Send + Sync + 'static>(
+    config: &ConvertStreamConfig,
+    environment: RuntimeEnvironment,
+) -> Stream<R> {
     Stream::new(&config.stream, environment)
 }
 
@@ -32,8 +35,14 @@ where
         Ok(output)
     }
 
-    pub fn from_collector<C: Collect<R>>(collector: Collector<R, C>) -> ConvertStream<T, R, Collector<R, C>> {
-        ConvertStream { output: collector.stream().clone(), collector, input: PhantomData }
+    pub fn from_collector<C: Collect<R>>(
+        collector: Collector<R, C>,
+    ) -> ConvertStream<T, R, Collector<R, C>> {
+        ConvertStream {
+            output: collector.stream().clone(),
+            collector,
+            input: PhantomData,
+        }
     }
 }
 
@@ -46,13 +55,17 @@ where
     async fn consume(&self, context: MessageContext, payload: Payload<T>) {
         let (context, span) = self.output.start_span(context, "stream.convert");
         crate::runtime::common::instrument_if_present!(
-            self.collector.out(context, R::from(payload.into_value())), span,
+            self.collector.out(context, R::from(payload.into_value())),
+            span,
         );
     }
 }
 
 impl<T: Clone + Send + Sync + 'static> Stream<T> {
-    pub fn convert<R: From<T> + Send + Sync + 'static>(&self, config: &ConvertStreamConfig) -> RuntimeResult<Stream<R>> {
+    pub fn convert<R: From<T> + Send + Sync + 'static>(
+        &self,
+        config: &ConvertStreamConfig,
+    ) -> RuntimeResult<Stream<R>> {
         ConvertStream::make(config, self)
     }
 }

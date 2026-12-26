@@ -126,7 +126,8 @@ async fn complete_request(probe: Arc<Probe>) {
         stream: StreamConfig::new(1, "request"),
         endpoint_id: 4,
     };
-    let connector = HttpDataConnectorConfig { properties: Default::default(),
+    let connector = HttpDataConnectorConfig {
+        properties: Default::default(),
         id: 10,
         name: "http".to_owned(),
         host: "127.0.0.1".to_owned(),
@@ -134,7 +135,8 @@ async fn complete_request(probe: Arc<Probe>) {
         address: String::new(),
         use_dedicated_listener: false,
     };
-    let endpoint = HttpEndpointConfig { properties: Default::default(),
+    let endpoint = HttpEndpointConfig {
+        properties: Default::default(),
         id: 4,
         name: "request".to_owned(),
         id_data_connector: 10,
@@ -143,18 +145,20 @@ async fn complete_request(probe: Arc<Probe>) {
         path: "/request".to_owned(),
     };
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [input_config.clone().into()],
-            [],
-            [connector.clone().into()],
-            [endpoint.clone().into()],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [input_config.clone().into()],
+                [],
+                [connector.clone().into()],
+                [endpoint.clone().into()],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let input = InputStream::<u32, u32, String>::new(&input_config, environment.clone());
     if probe.with_result {
         let result_stream =

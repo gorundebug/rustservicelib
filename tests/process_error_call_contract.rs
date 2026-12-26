@@ -103,32 +103,39 @@ async fn error_branch_obeys_its_link_mode_and_keeps_typed_failure() {
                     let mut failure_config = StreamConfig::new(4, "Failure");
                     failure_config.id_source = -2;
                     let environment = RuntimeEnvironment::default();
-                    environment.publish_runtime_config(Arc::new(
-                        RuntimeConfig::from_parts(
-                            CallSemantics::FunctionCall,
-                            [],
-                            [
-                                RuntimeStreamConfig::from(root_config.clone()),
-                                RuntimeStreamConfig::from(process_config.clone()),
-                                RuntimeStreamConfig::from(MapStreamConfig::from(success_config)),
-                                RuntimeStreamConfig::from(MapStreamConfig::from(failure_config)),
-                            ],
-                            [],
-                            [],
-                            [],
-                            [LinkConfig { properties: Default::default(),
-                                from: -2,
-                                to: 4,
-                                call_semantics: if mode == 2 {
-                                    CallSemantics::ParallelCall
-                                } else {
-                                    CallSemantics::FunctionCall
-                                },
-                                order: 0,
-                            }],
-                        )
-                        .unwrap(),
-                    )).expect("valid test configuration");
+                    environment
+                        .publish_runtime_config(Arc::new(
+                            RuntimeConfig::from_parts(
+                                CallSemantics::FunctionCall,
+                                [],
+                                [
+                                    RuntimeStreamConfig::from(root_config.clone()),
+                                    RuntimeStreamConfig::from(process_config.clone()),
+                                    RuntimeStreamConfig::from(MapStreamConfig::from(
+                                        success_config,
+                                    )),
+                                    RuntimeStreamConfig::from(MapStreamConfig::from(
+                                        failure_config,
+                                    )),
+                                ],
+                                [],
+                                [],
+                                [],
+                                [LinkConfig {
+                                    properties: Default::default(),
+                                    from: -2,
+                                    to: 4,
+                                    call_semantics: if mode == 2 {
+                                        CallSemantics::ParallelCall
+                                    } else {
+                                        CallSemantics::FunctionCall
+                                    },
+                                    order: 0,
+                                }],
+                            )
+                            .unwrap(),
+                        ))
+                        .expect("valid test configuration");
                     let root = Stream::new(&root_config.stream, environment.clone());
                     let identity = Arc::new(());
                     let dropped = Arc::new(AtomicUsize::new(0));

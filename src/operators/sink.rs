@@ -106,11 +106,6 @@ where
         self.error_stream.runtime_environment()
     }
 
-
-
-
-
-
     fn tracing_labels(&self) -> (&str, &str, &str) {
         (&self.name, &self.pipeline, &self.component)
     }
@@ -253,11 +248,6 @@ where
     fn runtime_environment(&self) -> &RuntimeEnvironment {
         self.result_stream.runtime_environment()
     }
-
-
-
-
-
 
     fn tracing_labels(&self) -> (&str, &str, &str) {
         self.result_stream.tracing_labels()

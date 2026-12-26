@@ -56,7 +56,9 @@ impl TonicDataSink {
         // an HTTP URI. Resolution remains asynchronous in Tonic's connector.
         let target = target.strip_prefix("///").unwrap_or(target);
         if target.starts_with("//") {
-            return Err(invalid("custom DNS resolver authorities are not supported".to_owned()));
+            return Err(invalid(
+                "custom DNS resolver authorities are not supported".to_owned(),
+            ));
         }
         let authority = target
             .parse::<tonic::codegen::http::uri::Authority>()
@@ -66,11 +68,17 @@ impl TonicDataSink {
             || target.ends_with(':')
             || (authority.port().is_some() && authority.port_u16().is_none())
         {
-            return Err(invalid("expected a DNS host and optional numeric port".to_owned()));
+            return Err(invalid(
+                "expected a DNS host and optional numeric port".to_owned(),
+            ));
         }
         // DNS selects a resolver, not TLS. Match gRPC's default target port;
         // explicit HTTP(S) addresses above retain their existing semantics.
-        let port = if authority.port().is_none() { ":443" } else { "" };
+        let port = if authority.port().is_none() {
+            ":443"
+        } else {
+            ""
+        };
         Endpoint::from_shared(format!("http://{authority}{port}"))
             .map_err(|error| invalid(error.to_string()))
     }
@@ -182,13 +190,20 @@ impl TonicDataSink {
     }
 
     /// Pure validation before the service-wide listener verification barrier.
-    pub fn validate_reload(&self, snapshot: &crate::runtime::config::RuntimeConfig, address: &str) -> RuntimeResult<()> {
+    pub fn validate_reload(
+        &self,
+        snapshot: &crate::runtime::config::RuntimeConfig,
+        address: &str,
+    ) -> RuntimeResult<()> {
         Self::endpoint(address)?;
-        let connector = snapshot.data_connector_by_id(self.id).ok_or_else(||
-            RuntimeError::InvalidConfiguration(format!("gRPC connector {} missing", self.id)))?;
+        let connector = snapshot.data_connector_by_id(self.id).ok_or_else(|| {
+            RuntimeError::InvalidConfiguration(format!("gRPC connector {} missing", self.id))
+        })?;
         match connector.as_ref() {
             RuntimeDataConnectorConfig::Grpc(config) => Self::validate_config(config).map(|_| ()),
-            _ => Err(RuntimeError::InvalidConfiguration("gRPC connector changed type".into())),
+            _ => Err(RuntimeError::InvalidConfiguration(
+                "gRPC connector changed type".into(),
+            )),
         }
     }
 
@@ -275,7 +290,8 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     fn config(connections_count: usize) -> GrpcDataConnectorConfig {
-        GrpcDataConnectorConfig { properties: Default::default(),
+        GrpcDataConnectorConfig {
+            properties: Default::default(),
             id: 1,
             name: "inventory".to_owned(),
             address: "http://127.0.0.1:9202".to_owned(),
@@ -332,26 +348,32 @@ mod tests {
         let mut config = config(3);
         config.address = "dns:///inventory.invalid:9202".to_owned();
         let environment = RuntimeEnvironment::default();
-        environment.publish_runtime_config(Arc::new(
-            RuntimeConfig::from_parts(
-                CallSemantics::FunctionCall,
-                [],
-                [],
-                [],
-                [config.clone().into()],
-                [],
-                [],
-            )
-            .unwrap(),
-        )).expect("valid test configuration");
+        environment
+            .publish_runtime_config(Arc::new(
+                RuntimeConfig::from_parts(
+                    CallSemantics::FunctionCall,
+                    [],
+                    [],
+                    [],
+                    [config.clone().into()],
+                    [],
+                    [],
+                )
+                .unwrap(),
+            ))
+            .expect("valid test configuration");
         let sink = TonicDataSink::from_config(environment.clone(), &config).unwrap();
         sink.start(MessageContext::new()).await.unwrap();
         assert_eq!(sink.channels.read().unwrap().len(), 3);
         // Validation must reject bad candidates without changing live channels.
         let snapshot = environment.runtime_config();
         assert!(sink.validate_reload(&snapshot, "dns:///").is_err());
-        assert!(sink.validate_reload(&RuntimeConfig::default(), &config.address).is_err());
-        sink.validate_reload(&snapshot, "dns:///replacement.invalid:9203").unwrap();
+        assert!(
+            sink.validate_reload(&RuntimeConfig::default(), &config.address)
+                .is_err()
+        );
+        sink.validate_reload(&snapshot, "dns:///replacement.invalid:9203")
+            .unwrap();
         assert_eq!(sink.channels.read().unwrap().len(), 3);
         assert!(Arc::ptr_eq(&snapshot, &environment.runtime_config()));
         sink.reload_address("dns:///replacement.invalid:9203".to_owned())
@@ -373,7 +395,10 @@ mod tests {
             let mut preface = [0; 24];
             socket.read_exact(&mut preface).await.unwrap();
             assert_eq!(&preface, b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n");
-            socket.write_all(&[0, 0, 0, 4, 0, 0, 0, 0, 0]).await.unwrap();
+            socket
+                .write_all(&[0, 0, 0, 4, 0, 0, 0, 0, 0])
+                .await
+                .unwrap();
             let _ = finished.await;
         });
         let endpoint = TonicDataSink::endpoint(&format!("dns:///localhost:{port}")).unwrap();

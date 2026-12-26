@@ -130,23 +130,25 @@ fn config(id: i32, source: i32) -> StreamConfig {
 
 fn environment() -> RuntimeEnvironment {
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                RuntimeStreamConfig::from(MapStreamConfig::from(config(1, 0))),
-                RuntimeStreamConfig::from(FlatMapIterableStreamConfig::from(config(2, 1))),
-                RuntimeStreamConfig::from(KeyByStreamConfig::from(config(3, 2))),
-                RuntimeStreamConfig::from(MapStreamConfig::from(config(4, 3))),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    RuntimeStreamConfig::from(MapStreamConfig::from(config(1, 0))),
+                    RuntimeStreamConfig::from(FlatMapIterableStreamConfig::from(config(2, 1))),
+                    RuntimeStreamConfig::from(KeyByStreamConfig::from(config(3, 2))),
+                    RuntimeStreamConfig::from(MapStreamConfig::from(config(4, 3))),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     environment
 }
 
@@ -200,15 +202,20 @@ async fn typed_chain_boxes_concrete_continuations_once_per_link_call() {
         "typed chain: future={typed_future_size} public_future={public_future_size} calls={CALLS} typed={typed_allocations:?} public={public_entry_allocations:?}"
     );
     assert_eq!(
-        typed_allocations.calls, CALLS * 5,
+        typed_allocations.calls,
+        CALLS * 5,
         "one concrete continuation per link call: one iterable, two KeyBy, two terminal"
     );
     assert_eq!(
-        public_entry_allocations.calls, CALLS * 6,
+        public_entry_allocations.calls,
+        CALLS * 6,
         "the public Stream entry adds one erased future to the concrete link continuations"
     );
     assert_eq!(total.load(Ordering::Relaxed), (CALLS * 2 + 2) * 3);
-    environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+    environment
+        .delay_pool()
+        .stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -241,7 +248,10 @@ async fn dynamic_control_counts_each_operator_boundary() {
     eprintln!("dynamic control: calls={CALLS} allocations={allocations:?}");
     assert_eq!(allocations.calls, CALLS * 5);
     assert_eq!(total.load(Ordering::Relaxed), (CALLS + 1) * 3);
-    environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+    environment
+        .delay_pool()
+        .stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }
 
 struct PaddedCapture<const BYTES: usize>(Arc<AtomicUsize>);
@@ -277,17 +287,21 @@ async fn padded_chain_sizes<const BYTES: usize>() -> (usize, usize) {
         .unwrap();
     let input = root
         .try_set_typed_consumer(
-            Arc::new(FlatMapIterableStream::<[u32; 2], u32>::from_collector(output)),
+            Arc::new(FlatMapIterableStream::<[u32; 2], u32>::from_collector(
+                output,
+            )),
             2,
         )
         .unwrap();
     environment.build_runtime_streams().unwrap();
-    let continuation_size =
-        std::mem::size_of_val(&input.collect(MessageContext::new(), [1, 2]));
+    let continuation_size = std::mem::size_of_val(&input.collect(MessageContext::new(), [1, 2]));
     input.collect(MessageContext::new(), [1, 2]).await;
     root.emit(MessageContext::new(), Payload::new([1, 2])).await;
     assert_eq!(total.load(Ordering::Relaxed), 6);
-    environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+    environment
+        .delay_pool()
+        .stop(servicelib::runtime::common::MessageContext::new())
+        .await;
     (terminal_size, continuation_size)
 }
 

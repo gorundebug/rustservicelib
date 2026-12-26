@@ -51,21 +51,23 @@ async fn typed_cycle_has_a_finite_future_and_preserves_each_invocation() {
     let mut step_config = StreamConfig::new(2, "countdown");
     step_config.id_source = 1;
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                RuntimeStreamConfig::from(link_config.clone()),
-                RuntimeStreamConfig::from(MapStreamConfig::from(step_config.clone())),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    RuntimeStreamConfig::from(link_config.clone()),
+                    RuntimeStreamConfig::from(MapStreamConfig::from(step_config.clone())),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let link = LinkStream::make(&link_config, environment.clone());
     let source = Stream::new(&step_config, environment.clone());
     let output = link.set_source_typed(&source).unwrap();
@@ -123,5 +125,8 @@ async fn typed_cycle_has_a_finite_future_and_preserves_each_invocation() {
         assert_eq!(observed["public-source"], [1, 0]);
         assert_eq!(observed.len(), 34);
     }
-    environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+    environment
+        .delay_pool()
+        .stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }

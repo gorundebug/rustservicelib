@@ -43,39 +43,41 @@ impl<N: Collect<Vec<u8>> + 'static> Consumer<Vec<u8>> for Forward<N> {
     }
 }
 
-fn setup(
-    semantics: CallSemantics,
-) -> (RuntimeEnvironment, [Stream<Vec<u8>>; 3]) {
+fn setup(semantics: CallSemantics) -> (RuntimeEnvironment, [Stream<Vec<u8>>; 3]) {
     let environment = RuntimeEnvironment::default();
     let configs = std::array::from_fn::<_, 3, _>(|index| {
         let mut config = StreamConfig::new(index as i32 + 1, format!("Node{index}"));
         config.id_source = index as i32;
         config
     });
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            configs
-                .iter()
-                .cloned()
-                .map(|config| RuntimeStreamConfig::from(MapStreamConfig::from(config))),
-            [PoolConfig { properties: Default::default(),
-                name: "worker".into(),
-                executors_count: 1,
-                queue_capacity: 0,
-            }],
-            [],
-            [],
-            [LinkConfig { properties: Default::default(),
-                from: 1,
-                to: 2,
-                call_semantics: semantics,
-                order: 0,
-            }],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                configs
+                    .iter()
+                    .cloned()
+                    .map(|config| RuntimeStreamConfig::from(MapStreamConfig::from(config))),
+                [PoolConfig {
+                    properties: Default::default(),
+                    name: "worker".into(),
+                    executors_count: 1,
+                    queue_capacity: 0,
+                }],
+                [],
+                [],
+                [LinkConfig {
+                    properties: Default::default(),
+                    from: 1,
+                    to: 2,
+                    call_semantics: semantics,
+                    order: 0,
+                }],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let streams = configs.map(|config| Stream::new(&config, environment.clone()));
     (environment, streams)
 }
@@ -227,10 +229,12 @@ async fn typed_and_dynamic_entries_preserve_context_and_payload_across_all_sched
             }
         }
         if let Some(pool) = pool {
-            pool.stop(servicelib::runtime::common::MessageContext::new()).await;
+            pool.stop(servicelib::runtime::common::MessageContext::new())
+                .await;
         }
         if let Some(pool) = priority_pool {
-            pool.stop(servicelib::runtime::common::MessageContext::new()).await;
+            pool.stop(servicelib::runtime::common::MessageContext::new())
+                .await;
         }
     }
 }

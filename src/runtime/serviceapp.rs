@@ -119,7 +119,9 @@ fn register_configured_pools(environment: &RuntimeEnvironment) -> RuntimeResult<
                     environment.register_priority_task_pool(pool)?;
                 }
             }
-            CallSemantics::Inherited | CallSemantics::FunctionCall | CallSemantics::ParallelCall => {}
+            CallSemantics::Inherited
+            | CallSemantics::FunctionCall
+            | CallSemantics::ParallelCall => {}
         }
     }
     Ok(())
@@ -133,7 +135,6 @@ enum State {
     Stopping,
     Stopped,
 }
-
 
 type ShutdownFuture = Pin<Box<dyn Future<Output = RuntimeResult<()>> + Send>>;
 
@@ -149,8 +150,11 @@ impl ShutdownJob {
         F: Fn(MessageContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = RuntimeResult<()>> + Send + 'static,
     {
-        Self { operation: Box::new(move |context| Box::pin(operation(context))),
-            task: None, completed: false }
+        Self {
+            operation: Box::new(move |context| Box::pin(operation(context))),
+            task: None,
+            completed: false,
+        }
     }
 }
 
@@ -162,7 +166,10 @@ struct ShutdownProgress {
 }
 
 fn connector_shutdown<T: ?Sized + Lifecycle + 'static>(
-    resource: Arc<T>, name: String, kind: &'static str, metrics: Metrics,
+    resource: Arc<T>,
+    name: String,
+    kind: &'static str,
+    metrics: Metrics,
 ) -> ShutdownJob {
     ShutdownJob::new(move |context| {
         let resource = Arc::clone(&resource);
@@ -181,12 +188,15 @@ async fn drain_server(
         task = owner.lock() => task,
         () = context.cancelled() => return Err(RuntimeError::ContextCancelled),
     };
-    let Some(handle) = task.as_mut() else { return Ok(()); };
+    let Some(handle) = task.as_mut() else {
+        return Ok(());
+    };
     let Some(result) = wait_until_shutdown_deadline(context, handle).await else {
         return Err(RuntimeError::ContextCancelled);
     };
     *task = None;
-    result.map_err(|error| RuntimeError::Transport(error.to_string()))?
+    result
+        .map_err(|error| RuntimeError::Transport(error.to_string()))?
         .map_err(RuntimeError::Transport)
 }
 
@@ -334,7 +344,8 @@ impl ServiceApp {
 
     /// Outbound clients remain available until graph work and finalizers finish.
     pub fn add_managed_data_connector<T>(&mut self, connector: Arc<T>) -> RuntimeResult<()>
-    where T: Lifecycle + 'static,
+    where
+        T: Lifecycle + 'static,
     {
         self.ensure_created()?;
         self.managed_data_connectors.push(connector);
@@ -343,7 +354,8 @@ impl ServiceApp {
 
     /// Join request finalizers after graph producers drain, before closing clients.
     pub fn add_request_drain<T>(&mut self, drain: Arc<T>) -> RuntimeResult<()>
-    where T: Lifecycle + 'static,
+    where
+        T: Lifecycle + 'static,
     {
         self.ensure_created()?;
         self.request_drains.push(drain);
@@ -750,8 +762,12 @@ impl ServiceApp {
     fn shutdown_phases(&self) -> Vec<Vec<ShutdownJob>> {
         let mut admission = Vec::new();
         for resource in self.data_sources.values() {
-            admission.push(connector_shutdown(Arc::clone(resource), resource.name().to_owned(),
-                "datasource_connector", self.environment.metrics().clone()));
+            admission.push(connector_shutdown(
+                Arc::clone(resource),
+                resource.name().to_owned(),
+                "datasource_connector",
+                self.environment.metrics().clone(),
+            ));
         }
         for component in &self.components {
             let component = Arc::clone(component);
@@ -764,49 +780,80 @@ impl ServiceApp {
         for pool in self.environment.task_pools() {
             runtime.push(ShutdownJob::new(move |context| {
                 let pool = Arc::clone(&pool);
-                async move { pool.stop(context).await; Ok(()) }
+                async move {
+                    pool.stop(context).await;
+                    Ok(())
+                }
             }));
         }
         for pool in self.environment.priority_task_pools() {
             runtime.push(ShutdownJob::new(move |context| {
                 let pool = Arc::clone(&pool);
-                async move { pool.stop(context).await; Ok(()) }
+                async move {
+                    pool.stop(context).await;
+                    Ok(())
+                }
             }));
         }
         let delay_pool = Arc::clone(self.environment.delay_pool());
         runtime.push(ShutdownJob::new(move |context| {
             let pool = Arc::clone(&delay_pool);
-            async move { pool.stop(context).await; Ok(()) }
+            async move {
+                pool.stop(context).await;
+                Ok(())
+            }
         }));
         for storage in self.environment.storages() {
             runtime.push(ShutdownJob::new(move |context| {
                 let storage = Arc::clone(&storage);
-                async move { storage.stop(context).await; Ok(()) }
+                async move {
+                    storage.stop(context).await;
+                    Ok(())
+                }
             }));
         }
         let environment = self.environment.clone();
         let parallel = ShutdownJob::new(move |_context| {
             let environment = environment.clone();
-            async move { environment.drain_parallel().await; Ok(()) }
+            async move {
+                environment.drain_parallel().await;
+                Ok(())
+            }
         });
-        let request_drains = self.request_drains.iter().map(|drain| {
-            let drain = Arc::clone(drain);
-            ShutdownJob::new(move |context| {
-                let drain = Arc::clone(&drain);
-                async move { drain.stop(context).await }
+        let request_drains = self
+            .request_drains
+            .iter()
+            .map(|drain| {
+                let drain = Arc::clone(drain);
+                ShutdownJob::new(move |context| {
+                    let drain = Arc::clone(&drain);
+                    async move { drain.stop(context).await }
+                })
             })
-        }).collect();
-        let managed_clients = self.managed_data_connectors.iter().map(|connector| {
-            let connector = Arc::clone(connector);
-            ShutdownJob::new(move |context| {
-                let connector = Arc::clone(&connector);
-                async move { connector.stop(context).await }
+            .collect();
+        let managed_clients = self
+            .managed_data_connectors
+            .iter()
+            .map(|connector| {
+                let connector = Arc::clone(connector);
+                ShutdownJob::new(move |context| {
+                    let connector = Arc::clone(&connector);
+                    async move { connector.stop(context).await }
+                })
             })
-        }).collect();
-        let sinks = self.data_sinks.values().map(|resource| {
-            connector_shutdown(Arc::clone(resource), resource.name().to_owned(),
-                "datasink_connector", self.environment.metrics().clone())
-        }).collect();
+            .collect();
+        let sinks = self
+            .data_sinks
+            .values()
+            .map(|resource| {
+                connector_shutdown(
+                    Arc::clone(resource),
+                    resource.name().to_owned(),
+                    "datasink_connector",
+                    self.environment.metrics().clone(),
+                )
+            })
+            .collect();
         let environment = self.environment.clone();
         let runtime_metrics = ShutdownJob::new(move |_context| {
             let environment = environment.clone();
@@ -832,8 +879,18 @@ impl ServiceApp {
                 environment.logs_engine().shutdown().await
             }
         });
-        vec![admission, runtime, vec![parallel], request_drains, sinks, managed_clients, vec![runtime_metrics],
-            vec![metrics], vec![tracing], vec![logs]]
+        vec![
+            admission,
+            runtime,
+            vec![parallel],
+            request_drains,
+            sinks,
+            managed_clients,
+            vec![runtime_metrics],
+            vec![metrics],
+            vec![tracing],
+            vec![logs],
+        ]
     }
 
     pub async fn stop(&self, context: MessageContext) -> RuntimeResult<()> {
@@ -853,17 +910,28 @@ impl ServiceApp {
             let mut state = self.state.lock().await;
             match *state {
                 State::Stopped => return Ok(()),
-                State::Created => { *state = State::Stopped; return Ok(()); }
+                State::Created => {
+                    *state = State::Stopped;
+                    return Ok(());
+                }
                 State::Running => *state = State::Stopping,
-                State::Stopping => {},
-                State::Starting => return Err(RuntimeError::ResourceAlreadyStarted(config.name.clone())),
+                State::Stopping => {}
+                State::Starting => {
+                    return Err(RuntimeError::ResourceAlreadyStarted(config.name.clone()));
+                }
             }
         }
         if let Some(error) = &progress.failure {
             return Err(RuntimeError::Transport(error.clone()));
         }
-        self.grpc_shutdown.lock().expect("service gRPC shutdown lock poisoned").cancel();
-        self.http_shutdown.lock().expect("service HTTP shutdown lock poisoned").cancel();
+        self.grpc_shutdown
+            .lock()
+            .expect("service gRPC shutdown lock poisoned")
+            .cancel();
+        self.http_shutdown
+            .lock()
+            .expect("service HTTP shutdown lock poisoned")
+            .cancel();
         for server in [&self.grpc_task, &self.http_task] {
             if let Err(error) = drain_server(server, &context).await {
                 if !matches!(error, RuntimeError::ContextCancelled) {
@@ -877,22 +945,32 @@ impl ServiceApp {
         }
         loop {
             let phase = progress.phase;
-            let phases = progress.phases.as_mut().expect("shutdown phases initialized");
-            if phase == phases.len() { break; }
-            if context.is_cancelled() { return Err(RuntimeError::ContextCancelled); }
+            let phases = progress
+                .phases
+                .as_mut()
+                .expect("shutdown phases initialized");
+            if phase == phases.len() {
+                break;
+            }
+            if context.is_cancelled() {
+                return Err(RuntimeError::ContextCancelled);
+            }
             for job in &mut phases[phase] {
                 if !job.completed && job.task.is_none() {
                     job.task = Some(tokio::spawn((job.operation)(context.clone())));
                 }
             }
             for job in &mut phases[phase] {
-                if job.completed { continue; }
+                if job.completed {
+                    continue;
+                }
                 let task = job.task.as_mut().expect("shutdown job started");
                 let Some(result) = wait_until_shutdown_deadline(&context, task).await else {
                     return Err(RuntimeError::ContextCancelled);
                 };
                 job.task = None;
-                let result = result.map_err(|error| RuntimeError::Transport(error.to_string()))
+                let result = result
+                    .map_err(|error| RuntimeError::Transport(error.to_string()))
                     .and_then(|result| result);
                 match result {
                     Ok(()) => job.completed = true,
@@ -1014,18 +1092,20 @@ mod tests {
             };
             let events = Arc::new(StdMutex::new(Vec::new()));
             let environment = RuntimeEnvironment::default();
-            environment.publish_runtime_config(Arc::new(
-                RuntimeConfig::from_parts(
-                    CallSemantics::FunctionCall,
-                    [service.clone()],
-                    [],
-                    [],
-                    [],
-                    [],
-                    [],
-                )
-                .expect("test runtime config"),
-            )).expect("valid test configuration");
+            environment
+                .publish_runtime_config(Arc::new(
+                    RuntimeConfig::from_parts(
+                        CallSemantics::FunctionCall,
+                        [service.clone()],
+                        [],
+                        [],
+                        [],
+                        [],
+                        [],
+                    )
+                    .expect("test runtime config"),
+                ))
+                .expect("valid test configuration");
             environment.register_storage(Arc::new(RecordingStorage {
                 events: Arc::clone(&events),
             }));
@@ -1050,14 +1130,21 @@ mod tests {
             .expect("register source");
 
             if graph_only {
-                app.start_graph(MessageContext::new()).await.expect("start graph");
+                app.start_graph(MessageContext::new())
+                    .await
+                    .expect("start graph");
                 assert!(app.http_task.lock().await.is_none());
                 assert!(app.grpc_task.lock().await.is_none());
             } else {
-                app.start(MessageContext::new()).await.expect("start test service");
+                app.start(MessageContext::new())
+                    .await
+                    .expect("start test service");
             }
-            let expected = if graph_only { vec!["storage", "component", "sink"] }
-                else { vec!["storage", "component", "sink", "source"] };
+            let expected = if graph_only {
+                vec!["storage", "component", "sink"]
+            } else {
+                vec!["storage", "component", "sink", "source"]
+            };
             assert_eq!(*events.lock().expect("event log"), expected);
             app.stop(MessageContext::new())
                 .await
@@ -1081,18 +1168,20 @@ mod tests {
             ..ServiceConfig::default()
         };
         let environment = RuntimeEnvironment::default();
-        environment.publish_runtime_config(Arc::new(
-            RuntimeConfig::from_parts(
-                CallSemantics::FunctionCall,
-                [service.clone()],
-                [],
-                [],
-                [],
-                [],
-                [],
-            )
-            .expect("test runtime config"),
-        )).expect("valid test configuration");
+        environment
+            .publish_runtime_config(Arc::new(
+                RuntimeConfig::from_parts(
+                    CallSemantics::FunctionCall,
+                    [service.clone()],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                )
+                .expect("test runtime config"),
+            ))
+            .expect("valid test configuration");
         let app = Arc::new(ServiceApp::new(environment, service).expect("test service"));
         app.start(MessageContext::new())
             .await
@@ -1137,7 +1226,9 @@ mod tests {
         struct ManagedClient(Arc<AtomicBool>);
         #[async_trait]
         impl Lifecycle for ManagedClient {
-            async fn start(&self, _: MessageContext) -> RuntimeResult<()> { Ok(()) }
+            async fn start(&self, _: MessageContext) -> RuntimeResult<()> {
+                Ok(())
+            }
             async fn stop(&self, _: MessageContext) -> RuntimeResult<()> {
                 self.0.store(true, Ordering::Release);
                 Ok(())
@@ -1151,7 +1242,9 @@ mod tests {
         }
         #[async_trait]
         impl Lifecycle for Finalizer {
-            async fn start(&self, _: MessageContext) -> RuntimeResult<()> { Ok(()) }
+            async fn start(&self, _: MessageContext) -> RuntimeResult<()> {
+                Ok(())
+            }
             async fn stop(&self, _: MessageContext) -> RuntimeResult<()> {
                 assert!(self.graph_finished.load(Ordering::Acquire));
                 assert!(!self.client_closed.load(Ordering::Acquire));
@@ -1161,19 +1254,41 @@ mod tests {
                 Ok(())
             }
         }
-        let service = ServiceConfig { id: 1, name: "query-shutdown".into(),
-            shutdown_timeout: 5000, ..ServiceConfig::default() };
+        let service = ServiceConfig {
+            id: 1,
+            name: "query-shutdown".into(),
+            shutdown_timeout: 5000,
+            ..ServiceConfig::default()
+        };
         let environment = RuntimeEnvironment::default();
-        environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall, [service.clone()], [], [], [], [], []).unwrap())).expect("valid test configuration");
+        environment
+            .publish_runtime_config(Arc::new(
+                RuntimeConfig::from_parts(
+                    CallSemantics::FunctionCall,
+                    [service.clone()],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                )
+                .unwrap(),
+            ))
+            .expect("valid test configuration");
         let closed = Arc::new(AtomicBool::new(false));
         let finished = Arc::new(AtomicBool::new(false));
         let entered = Arc::new(Notify::new());
         let release = Arc::new(Notify::new());
         let mut app = ServiceApp::new(environment, service).unwrap();
-        app.add_managed_data_connector(Arc::new(ManagedClient(closed.clone()))).unwrap();
-        app.add_request_drain(Arc::new(Finalizer { client_closed: closed.clone(),
-            graph_finished: finished.clone(), entered: entered.clone(), release: release.clone() })).unwrap();
+        app.add_managed_data_connector(Arc::new(ManagedClient(closed.clone())))
+            .unwrap();
+        app.add_request_drain(Arc::new(Finalizer {
+            client_closed: closed.clone(),
+            graph_finished: finished.clone(),
+            entered: entered.clone(),
+            release: release.clone(),
+        }))
+        .unwrap();
         let app = Arc::new(app);
         app.start_graph(MessageContext::new()).await.unwrap();
         let graph_release = Arc::new(Notify::new());
@@ -1194,5 +1309,4 @@ mod tests {
         stopping.await.unwrap().unwrap();
         assert!(closed.load(Ordering::Acquire));
     }
-
 }

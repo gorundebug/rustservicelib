@@ -39,7 +39,12 @@ struct FixedDelay {
 }
 
 impl DelayFunction<Item> for FixedDelay {
-    async fn duration(&self, _: MessageContext, _: &dyn servicelib::runtime::common::Stream, _: &Item) -> Duration {
+    async fn duration(
+        &self,
+        _: MessageContext,
+        _: &dyn servicelib::runtime::common::Stream,
+        _: &Item,
+    ) -> Duration {
         self.duration
     }
 
@@ -73,22 +78,24 @@ fn streams() -> (RuntimeEnvironment, Stream<Item>, Stream<Item>) {
     let mut capture = StreamConfig::new(3, "capture");
     capture.id_source = 2;
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                RuntimeStreamConfig::from(root.clone()),
-                RuntimeStreamConfig::from(delay.clone()),
-                RuntimeStreamConfig::from(MapStreamConfig::from(capture)),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    RuntimeStreamConfig::from(root.clone()),
+                    RuntimeStreamConfig::from(delay.clone()),
+                    RuntimeStreamConfig::from(MapStreamConfig::from(capture)),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let root = Stream::new(&root.stream, environment.clone());
     let output = Stream::derived(&delay.stream, environment.clone(), root.get_serde());
     (environment, root, output)
@@ -131,7 +138,10 @@ async fn scheduled_typed_output_owns_payload_after_the_call_and_handles_are_gone
         drop(payload);
         assert_eq!(dropped.load(Ordering::SeqCst), 1);
         assert_eq!(rejected.load(Ordering::SeqCst), 0);
-        environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+        environment
+            .delay_pool()
+            .stop(servicelib::runtime::common::MessageContext::new())
+            .await;
     })
     .await
     .unwrap();
@@ -192,7 +202,10 @@ async fn zero_delay_keeps_all_public_entries_live_even_after_cancellation() {
     }
     assert_eq!(dropped.load(Ordering::SeqCst), 3);
     assert_eq!(rejected.load(Ordering::SeqCst), 0);
-    environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+    environment
+        .delay_pool()
+        .stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }
 
 #[tokio::test]
@@ -224,7 +237,10 @@ async fn positive_delay_preserves_rejection_and_accepted_cancellation() {
                 context.cancel();
             }
             if mode == 1 {
-                environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+                environment
+                    .delay_pool()
+                    .stop(servicelib::runtime::common::MessageContext::new())
+                    .await;
             }
             input
                 .collect(
@@ -237,7 +253,10 @@ async fn positive_delay_preserves_rejection_and_accepted_cancellation() {
             if mode == 2 {
                 context.cancel();
             }
-            environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+            environment
+                .delay_pool()
+                .stop(servicelib::runtime::common::MessageContext::new())
+                .await;
             assert!(receiver.try_recv().is_err());
             assert_eq!(rejected.load(Ordering::SeqCst), usize::from(mode != 2));
             assert_eq!(dropped.load(Ordering::SeqCst), 1);

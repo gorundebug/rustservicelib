@@ -69,7 +69,10 @@ async fn transforming_operators_resolve_the_output_type_serde() {
             &JoinStreamConfig {
                 stream: StreamConfig::new(5, "join"),
                 join_type: JoinType::Inner,
-                join_storage: servicelib::runtime::config::JoinStorageGroup { hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}), ..Default::default() },
+                join_storage: servicelib::runtime::config::JoinStorageGroup {
+                    hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}),
+                    ..Default::default()
+                },
                 ttl: std::time::Duration::from_secs(3600),
                 renew_ttl: false,
             },

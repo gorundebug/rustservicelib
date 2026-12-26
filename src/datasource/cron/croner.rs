@@ -41,12 +41,20 @@ impl LocalSchedule {
                 .map(|schedule| Self::Calendar(Box::new(schedule)))
                 .map_err(|error| RuntimeError::InvalidConfiguration(error.to_string()));
         }
-        let invalid = || RuntimeError::InvalidConfiguration(
-            "local interval requires @every <10..86400000>ms".to_owned());
-        let digits = expression.strip_prefix("@every ")
-            .and_then(|value| value.strip_suffix("ms")).ok_or_else(invalid)?;
-        if digits.is_empty() || digits.len() > 8 || digits.starts_with('0')
-            || !digits.bytes().all(|value| value.is_ascii_digit()) {
+        let invalid = || {
+            RuntimeError::InvalidConfiguration(
+                "local interval requires @every <10..86400000>ms".to_owned(),
+            )
+        };
+        let digits = expression
+            .strip_prefix("@every ")
+            .and_then(|value| value.strip_suffix("ms"))
+            .ok_or_else(invalid)?;
+        if digits.is_empty()
+            || digits.len() > 8
+            || digits.starts_with('0')
+            || !digits.bytes().all(|value| value.is_ascii_digit())
+        {
             return Err(invalid());
         }
         let milliseconds = digits.parse::<i64>().map_err(|_| invalid())?;
@@ -73,7 +81,11 @@ impl CronJob {
         let schedule = match &self.schedule {
             LocalSchedule::Interval(milliseconds) => {
                 return DateTime::from_timestamp_millis(after.timestamp_millis() + milliseconds)
-                    .ok_or_else(|| RuntimeError::InvalidConfiguration("interval timestamp out of range".to_owned()));
+                    .ok_or_else(|| {
+                        RuntimeError::InvalidConfiguration(
+                            "interval timestamp out of range".to_owned(),
+                        )
+                    });
             }
             LocalSchedule::Calendar(schedule) => schedule,
         };
@@ -102,7 +114,11 @@ impl CronJob {
         }
     }
 
-    fn due(&self, first: DateTime<Utc>, now: DateTime<Utc>) -> RuntimeResult<(DateTime<Utc>, DateTime<Utc>, bool)> {
+    fn due(
+        &self,
+        first: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> RuntimeResult<(DateTime<Utc>, DateTime<Utc>, bool)> {
         if let LocalSchedule::Interval(milliseconds) = &self.schedule {
             // Constant-space/constant-time catch-up; never queue each missed tick.
             let skipped = (now - first).num_milliseconds() / milliseconds;
@@ -217,7 +233,8 @@ impl CronDataSource {
             )));
         }
         Self::from_config(
-            &CronDataConnectorConfig { properties: Default::default(),
+            &CronDataConnectorConfig {
+                properties: Default::default(),
                 id: connector_id,
                 name: config.name().to_owned(),
             },
@@ -298,7 +315,11 @@ impl Lifecycle for CronDataSource {
                 job,
             });
         }
-        *scheduler = Some(tokio::spawn(run_scheduler(scheduled, cancellation, context)));
+        *scheduler = Some(tokio::spawn(run_scheduler(
+            scheduled,
+            cancellation,
+            context,
+        )));
         Ok(())
     }
 
@@ -369,9 +390,7 @@ async fn run_scheduler(
             }
             let (last_due, next, missed) = scheduled_job.job.due(scheduled_job.next, now)?;
             scheduled_job.next = next;
-            if !missed
-                || scheduled_job.job.missed_run_policy == ScheduleMissedRunPolicy::FireOnce
-            {
+            if !missed || scheduled_job.job.missed_run_policy == ScheduleMissedRunPolicy::FireOnce {
                 scheduled_job.job.dispatch(&owner, last_due, &mut tasks);
             }
         }
@@ -417,7 +436,8 @@ where
         );
         let started = self.metrics.request_start();
         let stream = StreamContext::new(self.input.clone());
-        let (context, mut state) = match self.function.begin_request(context, stream.clone()).await {
+        let (context, mut state) = match self.function.begin_request(context, stream.clone()).await
+        {
             Ok(begun) => begun,
             Err(error) => {
                 tracing::error!(%error, "cron BeginRequest failed");
@@ -469,17 +489,24 @@ where
             Ok(())
         }.await;
         if let Some(stream_id) = pending_id {
-            self.pending.lock().expect("cron pending-result lock poisoned").remove(&stream_id);
+            self.pending
+                .lock()
+                .expect("cron pending-result lock poisoned")
+                .remove(&stream_id);
             self.metrics.pending_remove(&stream_id);
         }
-        let cleanup = self.function.end_request(context, stream, &result, &mut state).await;
+        let cleanup = self
+            .function
+            .end_request(context, stream, &result, &mut state)
+            .await;
         if let Err(error) = &result {
             tracing::error!(%error, "cron request failed");
         }
         if let Err(error) = &cleanup {
             tracing::error!(%error, "cron EndRequest failed");
         }
-        self.metrics.request_end(started, result.is_ok() && cleanup.is_ok());
+        self.metrics
+            .request_end(started, result.is_ok() && cleanup.is_ok());
     }
 }
 
@@ -606,20 +633,33 @@ mod tests {
 
     #[test]
     fn local_interval_contract_and_constant_time_catch_up() {
-        for invalid in ["@every", "@every 9ms", "@every 86400001ms", "@every 010ms",
-                        "@every +10ms", "@every -10ms", "@every 1s", "@every 0.1s",
-                        "@every  100ms", "@every 100ms ", "@everywhere 100ms"] {
+        for invalid in [
+            "@every",
+            "@every 9ms",
+            "@every 86400001ms",
+            "@every 010ms",
+            "@every +10ms",
+            "@every -10ms",
+            "@every 1s",
+            "@every 0.1s",
+            "@every  100ms",
+            "@every 100ms ",
+            "@everywhere 100ms",
+        ] {
             assert!(LocalSchedule::parse(invalid).is_err(), "{invalid}");
         }
         for valid in ["@every 10ms", "@every 100ms", "@every 86400000ms"] {
             assert!(LocalSchedule::parse(valid).is_ok(), "{valid}");
         }
         let job = CronJob {
-            endpoint_id: 1, endpoint_name: "interval".to_owned(),
+            endpoint_id: 1,
+            endpoint_name: "interval".to_owned(),
             schedule: LocalSchedule::parse("@every 100ms").unwrap(),
-            timezone: chrono_tz::UTC, overlap_policy: ScheduleOverlapPolicy::Skip,
+            timezone: chrono_tz::UTC,
+            overlap_policy: ScheduleOverlapPolicy::Skip,
             missed_run_policy: ScheduleMissedRunPolicy::Skip,
-            consumer: Arc::new(NoopConsumer), running: Arc::new(AtomicBool::new(false)),
+            consumer: Arc::new(NoopConsumer),
+            running: Arc::new(AtomicBool::new(false)),
         };
         let start = DateTime::from_timestamp_micros(1793102400123456).unwrap();
         let first = job.next(start).unwrap();

@@ -44,9 +44,18 @@ impl Scheduler {
 
     async fn stop(&self) {
         match self {
-            Self::Fifo(pool) => pool.stop(servicelib::runtime::common::MessageContext::new()).await,
-            Self::Priority(pool) => pool.stop(servicelib::runtime::common::MessageContext::new()).await,
-            Self::Delay(pool) => pool.stop(servicelib::runtime::common::MessageContext::new()).await,
+            Self::Fifo(pool) => {
+                pool.stop(servicelib::runtime::common::MessageContext::new())
+                    .await
+            }
+            Self::Priority(pool) => {
+                pool.stop(servicelib::runtime::common::MessageContext::new())
+                    .await
+            }
+            Self::Delay(pool) => {
+                pool.stop(servicelib::runtime::common::MessageContext::new())
+                    .await
+            }
         }
     }
 }
@@ -82,25 +91,28 @@ fn graph(
     let entry_config = SubStreamConfig::from(entry_config);
     let result_config = MapStreamConfig::from(result_config);
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                RuntimeStreamConfig::from(entry_config.clone()),
-                RuntimeStreamConfig::from(result_config.clone()),
-            ],
-            [PoolConfig { properties: Default::default(),
-                name: "worker".into(),
-                executors_count: 1,
-                queue_capacity: 0,
-            }],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    RuntimeStreamConfig::from(entry_config.clone()),
+                    RuntimeStreamConfig::from(result_config.clone()),
+                ],
+                [PoolConfig {
+                    properties: Default::default(),
+                    name: "worker".into(),
+                    executors_count: 1,
+                    queue_capacity: 0,
+                }],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let scheduler = match kind {
         0 => {
             let pool = TaskPool::new("worker", environment.clone()).unwrap();

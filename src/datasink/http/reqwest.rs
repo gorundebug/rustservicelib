@@ -500,8 +500,11 @@ where
         },
         endpoint_config.path
     );
-    let http_client_metrics =
-        HttpClientMetrics::new(stream.runtime_environment().metrics().clone(), method, &metric_url);
+    let http_client_metrics = HttpClientMetrics::new(
+        stream.runtime_environment().metrics().clone(),
+        method,
+        &metric_url,
+    );
     let scope = stream.runtime_environment().metrics().scope(
         "datasink_endpoint",
         labels(&[

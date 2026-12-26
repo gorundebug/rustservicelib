@@ -65,21 +65,23 @@ async fn receiving_grouping_is_used_on_existing_counter_and_operator_spans() {
     let target_config = StreamConfig::new(2, "price")
         .with_pipeline("pricing")
         .with_component("Customer Pricing");
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                RuntimeStreamConfig::Plain(source_config.clone()),
-                RuntimeStreamConfig::Map(target_config.clone().into()),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    RuntimeStreamConfig::Plain(source_config.clone()),
+                    RuntimeStreamConfig::Map(target_config.clone().into()),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let calls = Arc::new(AtomicUsize::new(0));
     let source = Stream::<u32>::new(&source_config, environment);
     let _mapped = source
@@ -126,18 +128,20 @@ fn operator_labels_are_borrowed_from_the_stream_not_reloaded_per_span() {
     let config = StreamConfig::new(1, "price")
         .with_pipeline("pricing")
         .with_component("Customer Pricing");
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [RuntimeStreamConfig::Plain(config.clone())],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [RuntimeStreamConfig::Plain(config.clone())],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let stream = Stream::<u32>::new(&config, environment.clone());
     let labels = stream.tracing_labels();
     assert_eq!(labels, ("price", "pricing", "Customer Pricing"));
@@ -147,9 +151,11 @@ fn operator_labels_are_borrowed_from_the_stream_not_reloaded_per_span() {
     ));
     // Removing the registry entry proves that starting spans does not depend
     // on another lookup. Definition metadata belongs to this concrete stream.
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(CallSemantics::FunctionCall, [], [], [], [], [], []).unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(CallSemantics::FunctionCall, [], [], [], [], [], []).unwrap(),
+        ))
+        .expect("valid test configuration");
     let subscriber = tracing_subscriber::registry().with(traces.clone());
     let _guard = tracing::subscriber::set_default(subscriber);
     let (_, span) = stream.start_span(MessageContext::new().enable_sampling(), "stream.map");

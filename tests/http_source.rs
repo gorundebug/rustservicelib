@@ -83,19 +83,22 @@ async fn http_handler_panic_propagates_without_becoming_a_response() {
         stream: StreamConfig::new(1, "panic input"),
         endpoint_id: 7,
     };
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [RuntimeStreamConfig::from(input_config.clone())],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
-    let endpoint_config = HttpEndpointConfig { properties: Default::default(),
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [RuntimeStreamConfig::from(input_config.clone())],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
+    let endpoint_config = HttpEndpointConfig {
+        properties: Default::default(),
         id: 7,
         name: "panic endpoint".to_owned(),
         id_data_connector: 8,
@@ -110,13 +113,15 @@ async fn http_handler_panic_propagates_without_becoming_a_response() {
         PanickingHandler,
     )
     .unwrap();
-    let response = AssertUnwindSafe(endpoint.router(&endpoint_config).oneshot(
-        Request::builder()
-            .method("POST")
-            .uri("/panic")
-            .body(Body::empty())
-            .unwrap(),
-    ))
+    let response = AssertUnwindSafe(
+        endpoint.router(&endpoint_config).oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/panic")
+                .body(Body::empty())
+                .unwrap(),
+        ),
+    )
     .catch_unwind()
     .await;
     let panic = match response {
@@ -209,26 +214,28 @@ impl EndpointHandler<(), (), (), u32, u32, String> for Handler {
 #[tokio::test]
 async fn http_source_correlates_pipeline_result_and_waits_for_done() {
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                RuntimeStreamConfig::from(InputStreamConfig {
-                    stream: StreamConfig::new(1, "process order"),
-                    endpoint_id: 7,
-                }),
-                RuntimeStreamConfig::from(servicelib::runtime::config::MapStreamConfig::from(
-                    StreamConfig::new(2, "order result"),
-                )),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    RuntimeStreamConfig::from(InputStreamConfig {
+                        stream: StreamConfig::new(1, "process order"),
+                        endpoint_id: 7,
+                    }),
+                    RuntimeStreamConfig::from(servicelib::runtime::config::MapStreamConfig::from(
+                        StreamConfig::new(2, "order result"),
+                    )),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let input = InputStream::new(
         &InputStreamConfig {
             stream: StreamConfig::new(1, "process order"),
@@ -248,7 +255,8 @@ async fn http_source_correlates_pipeline_result_and_waits_for_done() {
         )
         .unwrap();
 
-    let endpoint_config = HttpEndpointConfig { properties: Default::default(),
+    let endpoint_config = HttpEndpointConfig {
+        properties: Default::default(),
         id: 7,
         name: "process order".to_owned(),
         id_data_connector: 8,
@@ -360,19 +368,22 @@ async fn http_trace_records_route_not_private_request_path() {
         stream: StreamConfig::new(1, "private input"),
         endpoint_id: 7,
     };
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [RuntimeStreamConfig::from(input_config.clone())],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
-    let endpoint_config = HttpEndpointConfig { properties: Default::default(),
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [RuntimeStreamConfig::from(input_config.clone())],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
+    let endpoint_config = HttpEndpointConfig {
+        properties: Default::default(),
         id: 7,
         name: "notice".to_owned(),
         id_data_connector: 8,

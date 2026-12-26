@@ -79,7 +79,6 @@ enum Caller {
     },
 }
 
-
 pub trait Collect<T>: Send + Sync
 where
     T: Send + Sync + 'static,
@@ -145,7 +144,6 @@ where
     pub fn stream(&self) -> &Stream<T> {
         &self.stream
     }
-
 
     pub fn collect(
         &self,
@@ -286,7 +284,10 @@ where
             consumer,
             value_type: PhantomData,
             caller,
-            order: environment.runtime_config().link(source_id, target_id).map_or(0, |link| link.order),
+            order: environment
+                .runtime_config()
+                .link(source_id, target_id)
+                .map_or(0, |link| link.order),
             from,
             to,
             pipeline,
@@ -297,8 +298,9 @@ where
         })
     }
 
-
-    pub(crate) fn order(&self) -> i32 { self.order }
+    pub(crate) fn order(&self) -> i32 {
+        self.order
+    }
 
     fn start_span(
         &self,

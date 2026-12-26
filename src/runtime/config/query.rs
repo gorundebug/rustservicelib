@@ -18,8 +18,10 @@ pub struct PostgreSQLSQLxDataConnectorConfig {
 
 impl std::fmt::Debug for PostgreSQLSQLxDataConnectorConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("PostgreSQLSQLxDataConnectorConfig")
-            .field("id", &self.id).field("name", &self.name)
+        formatter
+            .debug_struct("PostgreSQLSQLxDataConnectorConfig")
+            .field("id", &self.id)
+            .field("name", &self.name)
             .field("connections_count", &self.connections_count)
             .field("connect_timeout_ms", &self.connect_timeout_ms)
             .field("operation_timeout_ms", &self.operation_timeout_ms)
@@ -51,18 +53,22 @@ pub struct QueryEndpointConfig {
 
 impl PostgreSQLSQLxDataConnectorConfig {
     pub fn validate(&self) -> crate::runtime::environment::RuntimeResult<()> {
-        use std::str::FromStr;
         use crate::runtime::environment::RuntimeError;
+        use std::str::FromStr;
         if self.connections_count == 0 || self.connections_count > u32::MAX as usize {
             return Err(RuntimeError::InvalidConfiguration(
-                "PostgreSQL pool size must be positive and fit u32".into()));
+                "PostgreSQL pool size must be positive and fit u32".into(),
+            ));
         }
-        if self.connect_timeout_ms > i32::MAX as u64 || self.operation_timeout_ms > i32::MAX as u64 {
+        if self.connect_timeout_ms > i32::MAX as u64 || self.operation_timeout_ms > i32::MAX as u64
+        {
             return Err(RuntimeError::InvalidConfiguration(
-                "PostgreSQL timeouts must be in 0..2147483647 milliseconds".into()));
+                "PostgreSQL timeouts must be in 0..2147483647 milliseconds".into(),
+            ));
         }
-        sqlx::postgres::PgConnectOptions::from_str(&self.connection_string)
-            .map_err(|_| RuntimeError::InvalidConfiguration("invalid PostgreSQL connection string".into()))?;
+        sqlx::postgres::PgConnectOptions::from_str(&self.connection_string).map_err(|_| {
+            RuntimeError::InvalidConfiguration("invalid PostgreSQL connection string".into())
+        })?;
         Ok(())
     }
 }
@@ -86,9 +92,12 @@ pub struct S3AWSDataConnectorConfig {
 }
 impl std::fmt::Debug for S3AWSDataConnectorConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("S3AWSDataConnectorConfig")
-            .field("id", &self.id).field("name", &self.name)
-            .field("region", &self.region).field("force_path_style", &self.force_path_style)
+        formatter
+            .debug_struct("S3AWSDataConnectorConfig")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("region", &self.region)
+            .field("force_path_style", &self.force_path_style)
             .field("connect_timeout_ms", &self.connect_timeout_ms)
             .field("operation_timeout_ms", &self.operation_timeout_ms)
             .finish_non_exhaustive()
@@ -97,16 +106,28 @@ impl std::fmt::Debug for S3AWSDataConnectorConfig {
 impl S3AWSDataConnectorConfig {
     pub fn validate(&self) -> crate::runtime::environment::RuntimeResult<()> {
         use crate::runtime::environment::RuntimeError;
-        if self.region.trim().is_empty() || self.connect_timeout_ms == 0 || self.operation_timeout_ms == 0 {
-            return Err(RuntimeError::InvalidConfiguration("S3 region and positive timeouts are required".into()));
+        if self.region.trim().is_empty()
+            || self.connect_timeout_ms == 0
+            || self.operation_timeout_ms == 0
+        {
+            return Err(RuntimeError::InvalidConfiguration(
+                "S3 region and positive timeouts are required".into(),
+            ));
         }
         if let Some(address) = &self.address {
-            let url = reqwest::Url::parse(address)
-                .map_err(|_| RuntimeError::InvalidConfiguration("invalid S3 endpoint address".into()))?;
-            if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none()
-                || !url.username().is_empty() || url.password().is_some()
-                || url.query().is_some() || url.fragment().is_some() {
-                return Err(RuntimeError::InvalidConfiguration("S3 endpoint must be HTTP(S) without credentials, query or fragment".into()));
+            let url = reqwest::Url::parse(address).map_err(|_| {
+                RuntimeError::InvalidConfiguration("invalid S3 endpoint address".into())
+            })?;
+            if !matches!(url.scheme(), "http" | "https")
+                || url.host_str().is_none()
+                || !url.username().is_empty()
+                || url.password().is_some()
+                || url.query().is_some()
+                || url.fragment().is_some()
+            {
+                return Err(RuntimeError::InvalidConfiguration(
+                    "S3 endpoint must be HTTP(S) without credentials, query or fragment".into(),
+                ));
             }
         }
         Ok(())
@@ -114,7 +135,13 @@ impl S3AWSDataConnectorConfig {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum S3QueryOperation { GetObject, HeadObject, ListObjects, PutObject, DeleteObject }
+pub enum S3QueryOperation {
+    GetObject,
+    HeadObject,
+    ListObjects,
+    PutObject,
+    DeleteObject,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -133,7 +160,11 @@ pub struct S3QueryEndpointConfig {
 impl S3QueryEndpointConfig {
     pub fn validate(&self) -> crate::runtime::environment::RuntimeResult<()> {
         if self.bucket.trim().is_empty() {
-            return Err(crate::runtime::environment::RuntimeError::InvalidConfiguration("S3 Query bucket is required".into()));
+            return Err(
+                crate::runtime::environment::RuntimeError::InvalidConfiguration(
+                    "S3 Query bucket is required".into(),
+                ),
+            );
         }
         Ok(())
     }
@@ -145,9 +176,14 @@ mod postgres_tests {
 
     #[test]
     fn zero_timeouts_are_valid_but_values_outside_model_range_are_rejected() {
-        let mut config = PostgreSQLSQLxDataConnectorConfig { properties: Default::default(),
-            id: 1, name: "database".into(), connection_string: "postgres://localhost/test".into(),
-            connections_count: 1, connect_timeout_ms: 0, operation_timeout_ms: 0,
+        let mut config = PostgreSQLSQLxDataConnectorConfig {
+            properties: Default::default(),
+            id: 1,
+            name: "database".into(),
+            connection_string: "postgres://localhost/test".into(),
+            connections_count: 1,
+            connect_timeout_ms: 0,
+            operation_timeout_ms: 0,
         };
         assert!(config.validate().is_ok());
         config.operation_timeout_ms = i32::MAX as u64 + 1;
@@ -164,10 +200,15 @@ mod s3_tests {
     use crate::runtime::config::{RuntimeDataConnectorConfig, RuntimeEndpointConfig};
 
     fn connector() -> S3AWSDataConnectorConfig {
-        S3AWSDataConnectorConfig { properties: Default::default(),
-            id: 7, name: "objects".into(), region: "us-east-1".into(),
-            address: Some("http://localhost:9000".into()), force_path_style: true,
-            connect_timeout_ms: 1000, operation_timeout_ms: 5000,
+        S3AWSDataConnectorConfig {
+            properties: Default::default(),
+            id: 7,
+            name: "objects".into(),
+            region: "us-east-1".into(),
+            address: Some("http://localhost:9000".into()),
+            force_path_style: true,
+            connect_timeout_ms: 1000,
+            operation_timeout_ms: 5000,
         }
     }
 
@@ -181,13 +222,21 @@ mod s3_tests {
         assert!(!format!("{config:?}").contains("localhost"));
         let wrapped: RuntimeDataConnectorConfig = config.into();
         assert_eq!(wrapped.id(), 7);
-        assert_eq!(wrapped.connector_type(), crate::api::DataConnectorType::S3AWS);
+        assert_eq!(
+            wrapped.connector_type(),
+            crate::api::DataConnectorType::S3AWS
+        );
     }
 
     #[test]
     fn malformed_or_credential_bearing_addresses_are_rejected_without_echoing_them() {
-        for address in ["bad endpoint", "ftp://localhost", "https://user:secret@localhost",
-            "https://localhost?token=secret", "https://localhost#secret"] {
+        for address in [
+            "bad endpoint",
+            "ftp://localhost",
+            "https://user:secret@localhost",
+            "https://localhost?token=secret",
+            "https://localhost#secret",
+        ] {
             let mut config = connector();
             config.address = Some(address.into());
             let error = config.validate().unwrap_err().to_string();
@@ -207,18 +256,31 @@ mod s3_tests {
 
     #[test]
     fn all_s3_operations_use_s3_endpoint_family() {
-        for operation in [S3QueryOperation::GetObject, S3QueryOperation::HeadObject,
-            S3QueryOperation::ListObjects, S3QueryOperation::PutObject,
-            S3QueryOperation::DeleteObject] {
-            let mut config = S3QueryEndpointConfig { properties: Default::default(),
-                id: 8, name: "query".into(), id_data_connector: 7, enabled: true,
-                tracing_enabled: false, query_operation: operation, bucket: "objects".into(),
+        for operation in [
+            S3QueryOperation::GetObject,
+            S3QueryOperation::HeadObject,
+            S3QueryOperation::ListObjects,
+            S3QueryOperation::PutObject,
+            S3QueryOperation::DeleteObject,
+        ] {
+            let mut config = S3QueryEndpointConfig {
+                properties: Default::default(),
+                id: 8,
+                name: "query".into(),
+                id_data_connector: 7,
+                enabled: true,
+                tracing_enabled: false,
+                query_operation: operation,
+                bucket: "objects".into(),
             };
             config.validate().unwrap();
             let endpoint: RuntimeEndpointConfig = config.clone().into();
             assert_eq!(endpoint.id(), 8);
             assert_eq!(endpoint.data_connector_id(), 7);
-            assert_eq!(endpoint.connector_type(), crate::api::DataConnectorType::S3AWS);
+            assert_eq!(
+                endpoint.connector_type(),
+                crate::api::DataConnectorType::S3AWS
+            );
             let encoded = serde_json::to_string(&endpoint).unwrap();
             let decoded: RuntimeEndpointConfig = serde_json::from_str(&encoded).unwrap();
             assert_eq!(endpoint, decoded);
@@ -230,17 +292,70 @@ mod s3_tests {
 }
 
 impl PostgreSQLSQLxDataConnectorConfig {
-    pub fn set_properties_from(&mut self, values: &super::Properties) { self.properties = values.excluding(&["connectTimeoutMs", "connect_timeout_ms", "connectionString", "connection_string", "connectionsCount", "connections_count", "id", "name", "operationTimeoutMs", "operation_timeout_ms"]); }
+    pub fn set_properties_from(&mut self, values: &super::Properties) {
+        self.properties = values.excluding(&[
+            "connectTimeoutMs",
+            "connect_timeout_ms",
+            "connectionString",
+            "connection_string",
+            "connectionsCount",
+            "connections_count",
+            "id",
+            "name",
+            "operationTimeoutMs",
+            "operation_timeout_ms",
+        ]);
+    }
 }
 
 impl QueryEndpointConfig {
-    pub fn set_properties_from(&mut self, values: &super::Properties) { self.properties = values.excluding(&["enabled", "id", "idDataConnector", "id_data_connector", "name", "queryOperation", "query_operation", "sqlFile", "sql_file", "tracingEnabled", "tracing_enabled"]); }
+    pub fn set_properties_from(&mut self, values: &super::Properties) {
+        self.properties = values.excluding(&[
+            "enabled",
+            "id",
+            "idDataConnector",
+            "id_data_connector",
+            "name",
+            "queryOperation",
+            "query_operation",
+            "sqlFile",
+            "sql_file",
+            "tracingEnabled",
+            "tracing_enabled",
+        ]);
+    }
 }
 
 impl S3AWSDataConnectorConfig {
-    pub fn set_properties_from(&mut self, values: &super::Properties) { self.properties = values.excluding(&["address", "connectTimeoutMs", "connect_timeout_ms", "forcePathStyle", "force_path_style", "id", "name", "operationTimeoutMs", "operation_timeout_ms", "region"]); }
+    pub fn set_properties_from(&mut self, values: &super::Properties) {
+        self.properties = values.excluding(&[
+            "address",
+            "connectTimeoutMs",
+            "connect_timeout_ms",
+            "forcePathStyle",
+            "force_path_style",
+            "id",
+            "name",
+            "operationTimeoutMs",
+            "operation_timeout_ms",
+            "region",
+        ]);
+    }
 }
 
 impl S3QueryEndpointConfig {
-    pub fn set_properties_from(&mut self, values: &super::Properties) { self.properties = values.excluding(&["bucket", "enabled", "id", "idDataConnector", "id_data_connector", "name", "queryOperation", "query_operation", "tracingEnabled", "tracing_enabled"]); }
+    pub fn set_properties_from(&mut self, values: &super::Properties) {
+        self.properties = values.excluding(&[
+            "bucket",
+            "enabled",
+            "id",
+            "idDataConnector",
+            "id_data_connector",
+            "name",
+            "queryOperation",
+            "query_operation",
+            "tracingEnabled",
+            "tracing_enabled",
+        ]);
+    }
 }

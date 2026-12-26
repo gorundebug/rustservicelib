@@ -134,31 +134,35 @@ fn make_input(
         stream: StreamConfig::new(id, "grpc input"),
         endpoint_id: id + 1,
     };
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [input_config.clone().into()],
-            [],
-            [GrpcDataConnectorConfig { properties: Default::default(),
-                id: id + 10,
-                name: "orders".to_owned(),
-                address: "http://orders".to_owned(),
-                connections_count: 1,
-            }
-            .into()],
-            [GrpcEndpointConfig { properties: Default::default(),
-                id: id + 1,
-                name: "process".to_owned(),
-                id_data_connector: id + 10,
-                tracing_enabled: false,
-                grpc_method_type: servicelib::api::GrpcMethodType::NoStreaming,
-            }
-            .into()],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [input_config.clone().into()],
+                [],
+                [GrpcDataConnectorConfig {
+                    properties: Default::default(),
+                    id: id + 10,
+                    name: "orders".to_owned(),
+                    address: "http://orders".to_owned(),
+                    connections_count: 1,
+                }
+                .into()],
+                [GrpcEndpointConfig {
+                    properties: Default::default(),
+                    id: id + 1,
+                    name: "process".to_owned(),
+                    id_data_connector: id + 10,
+                    tracing_enabled: false,
+                    grpc_method_type: servicelib::api::GrpcMethodType::NoStreaming,
+                }
+                .into()],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let input = InputStream::new(&input_config, environment.clone());
     let results = Stream::new(&StreamConfig::new(id + 2, "results"), environment);
     input.set_source(&results).unwrap();

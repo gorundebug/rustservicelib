@@ -261,9 +261,12 @@ where
             }
             selected = Some(index);
         }
-        selected.ok_or_else(|| RuntimeError::InvalidConfiguration(format!(
-            "case {} branch {name:?} was not found", self.id
-        )))
+        selected.ok_or_else(|| {
+            RuntimeError::InvalidConfiguration(format!(
+                "case {} branch {name:?} was not found",
+                self.id
+            ))
+        })
     }
 
     pub fn is_empty(&self) -> bool {

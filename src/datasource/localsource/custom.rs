@@ -105,7 +105,10 @@ where
         message_id: impl Into<String>,
         callback: ResultCallback<HandlerState, T, R, E>,
     ) {
-        let mut callbacks = self.callbacks.lock().expect("result callbacks lock poisoned");
+        let mut callbacks = self
+            .callbacks
+            .lock()
+            .expect("result callbacks lock poisoned");
         let Some(active) = callbacks.as_mut() else {
             drop(callbacks);
             return;
@@ -116,7 +119,11 @@ where
     }
 
     fn close(&self) {
-        let callbacks = self.callbacks.lock().expect("result callbacks lock poisoned").take();
+        let callbacks = self
+            .callbacks
+            .lock()
+            .expect("result callbacks lock poisoned")
+            .take();
         // Break self-captures after result handlers retire, outside the mutex.
         drop(callbacks);
     }
@@ -856,10 +863,16 @@ mod callback_retirement_tests {
         let weak = Arc::downgrade(&context);
         for id in ["self", "late"] {
             let captured = Arc::clone(&context);
-            context.set_result_callback(id, Arc::new(move |_, _, _, _| {
-                let captured = Arc::clone(&captured);
-                Box::pin(async move { drop(captured); true })
-            }));
+            context.set_result_callback(
+                id,
+                Arc::new(move |_, _, _, _| {
+                    let captured = Arc::clone(&captured);
+                    Box::pin(async move {
+                        drop(captured);
+                        true
+                    })
+                }),
+            );
             if id == "self" {
                 context.close();
             }

@@ -91,7 +91,10 @@ where
     E: Send + Sync + 'static,
 {
     async fn consume(&self, context: MessageContext, payload: Payload<T>) {
-        if let Some(endpoint) = self.runtime_environment().runtime_config().endpoint_by_id(self.endpoint_id)
+        if let Some(endpoint) = self
+            .runtime_environment()
+            .runtime_config()
+            .endpoint_by_id(self.endpoint_id)
             && (matches!(endpoint.as_ref(), RuntimeEndpointConfig::Query(config) if !config.enabled)
                 || matches!(endpoint.as_ref(), RuntimeEndpointConfig::S3Query(config) if !config.enabled))
         {
@@ -136,24 +139,35 @@ where
         self.result_stream.runtime_environment()
     }
 
-
-
-
-
-
     fn tracing_labels(&self) -> (&str, &str, &str) {
         self.result_stream.tracing_labels()
     }
 }
 
 impl<T> Stream<T>
-where T: Send + Sync + 'static,
+where
+    T: Send + Sync + 'static,
 {
-    pub fn query<R, E>(&self, config: &QueryStreamConfig) -> RuntimeResult<Arc<QueryStream<T, R, E>>>
-    where R: Send + Sync + 'static, E: Send + Sync + 'static,
-    { QueryStream::make(config, self) }
+    pub fn query<R, E>(
+        &self,
+        config: &QueryStreamConfig,
+    ) -> RuntimeResult<Arc<QueryStream<T, R, E>>>
+    where
+        R: Send + Sync + 'static,
+        E: Send + Sync + 'static,
+    {
+        QueryStream::make(config, self)
+    }
 }
 
-pub fn create<T, R, E>(config: &QueryStreamConfig, environment: RuntimeEnvironment) -> RuntimeResult<Arc<QueryStream<T, R, E>>>
-where T: Send + Sync + 'static, R: Send + Sync + 'static, E: Send + Sync + 'static,
-{ QueryStream::new(config, environment) }
+pub fn create<T, R, E>(
+    config: &QueryStreamConfig,
+    environment: RuntimeEnvironment,
+) -> RuntimeResult<Arc<QueryStream<T, R, E>>>
+where
+    T: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    E: Send + Sync + 'static,
+{
+    QueryStream::new(config, environment)
+}

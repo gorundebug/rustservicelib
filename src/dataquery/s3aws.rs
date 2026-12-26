@@ -1,10 +1,10 @@
 //! Native AWS S3 Query operations. No DataSink inheritance or background listing.
 //! Result/body references are scoped to the mapper; drop releases unread bodies
 //! before EndRequest. The application may stream GetObject.body without collecting it.
+use super::{HandlerError, HandlerResult, Operation, StreamContext};
+use crate::runtime::common::{MessageContext, Payload};
 use async_trait::async_trait;
 use aws_sdk_s3::{Client, config::retry::RetryConfig};
-use super::{StreamContext, HandlerError, HandlerResult, Operation};
-use crate::runtime::{common::{MessageContext, Payload}};
 
 fn cancelled() -> HandlerError {
     std::io::Error::new(std::io::ErrorKind::Interrupted, "S3 Query cancelled").into()
@@ -21,43 +21,71 @@ pub struct S3Client {
 impl S3Client {
     /// Use the client configured by an infrastructure maker. Reject automatic
     /// retries rather than silently replaying writes with an unknown outcome.
-    pub fn from_client(client: Client, operation_timeout: Option<std::time::Duration>)
-        -> crate::runtime::environment::RuntimeResult<Self> {
-        if client.config().retry_config().map(|retry| retry.max_attempts()) != Some(1) {
-            return Err(crate::runtime::environment::RuntimeError::InvalidConfiguration(
-                "S3 Query requires a client configured for one attempt".into()));
+    pub fn from_client(
+        client: Client,
+        operation_timeout: Option<std::time::Duration>,
+    ) -> crate::runtime::environment::RuntimeResult<Self> {
+        if client
+            .config()
+            .retry_config()
+            .map(|retry| retry.max_attempts())
+            != Some(1)
+        {
+            return Err(
+                crate::runtime::environment::RuntimeError::InvalidConfiguration(
+                    "S3 Query requires a client configured for one attempt".into(),
+                ),
+            );
         }
-        Ok(Self { client, operation_timeout })
+        Ok(Self {
+            client,
+            operation_timeout,
+        })
     }
 
     pub fn new(config: aws_sdk_s3::Config) -> Self {
-        let config = config.to_builder().retry_config(RetryConfig::disabled()).build();
-        Self { client: Client::from_conf(config), operation_timeout: None }
+        let config = config
+            .to_builder()
+            .retry_config(RetryConfig::disabled())
+            .build();
+        Self {
+            client: Client::from_conf(config),
+            operation_timeout: None,
+        }
     }
     /// Apply runtime connector settings to the native AWS configuration. The
     /// caller supplies the standard credential provider chain; no credentials
     /// are copied into graph configuration or logs.
-    pub fn configured(native: aws_sdk_s3::Config,
+    pub fn configured(
+        native: aws_sdk_s3::Config,
         config: &crate::runtime::config::S3AWSDataConnectorConfig,
     ) -> crate::runtime::environment::RuntimeResult<Self> {
-        use std::time::Duration;
         use aws_sdk_s3::config::{Region, timeout::TimeoutConfig};
+        use std::time::Duration;
         config.validate()?;
         let operation_timeout = Duration::from_millis(config.operation_timeout_ms);
-        let mut builder = native.to_builder()
+        let mut builder = native
+            .to_builder()
             .region(Region::new(config.region.clone()))
             .force_path_style(config.force_path_style)
             .retry_config(RetryConfig::disabled())
-            .timeout_config(TimeoutConfig::builder()
-                .connect_timeout(Duration::from_millis(config.connect_timeout_ms))
-                .operation_timeout(operation_timeout).build());
+            .timeout_config(
+                TimeoutConfig::builder()
+                    .connect_timeout(Duration::from_millis(config.connect_timeout_ms))
+                    .operation_timeout(operation_timeout)
+                    .build(),
+            );
         if let Some(address) = &config.address {
             builder = builder.endpoint_url(address);
         }
-        Ok(Self { client: Client::from_conf(builder.build()),
-            operation_timeout: Some(operation_timeout) })
+        Ok(Self {
+            client: Client::from_conf(builder.build()),
+            operation_timeout: Some(operation_timeout),
+        })
     }
-    pub fn native(&self) -> &Client { &self.client }
+    pub fn native(&self) -> &Client {
+        &self.client
+    }
 
     fn request_context(&self, context: MessageContext) -> MessageContext {
         match self.operation_timeout {
@@ -111,28 +139,87 @@ macro_rules! single_operation {
         }
     }
 }
-single_operation!(GetObjectHandler, GetObjectOperation, get_object, GetObjectFluentBuilder, GetObjectOutput);
-single_operation!(HeadObjectHandler, HeadObjectOperation, head_object, HeadObjectFluentBuilder, HeadObjectOutput);
-single_operation!(PutObjectHandler, PutObjectOperation, put_object, PutObjectFluentBuilder, PutObjectOutput);
-single_operation!(DeleteObjectHandler, DeleteObjectOperation, delete_object, DeleteObjectFluentBuilder, DeleteObjectOutput);
+single_operation!(
+    GetObjectHandler,
+    GetObjectOperation,
+    get_object,
+    GetObjectFluentBuilder,
+    GetObjectOutput
+);
+single_operation!(
+    HeadObjectHandler,
+    HeadObjectOperation,
+    head_object,
+    HeadObjectFluentBuilder,
+    HeadObjectOutput
+);
+single_operation!(
+    PutObjectHandler,
+    PutObjectOperation,
+    put_object,
+    PutObjectFluentBuilder,
+    PutObjectOutput
+);
+single_operation!(
+    DeleteObjectHandler,
+    DeleteObjectOperation,
+    delete_object,
+    DeleteObjectFluentBuilder,
+    DeleteObjectOutput
+);
 
 #[async_trait]
 pub trait ListObjectsHandler<HandlerState, T, R, E>: Send + Sync
-where HandlerState: Send + 'static, T: Send + Sync + 'static, R: Send + Sync + 'static, E: Send + Sync + 'static {
-    async fn build_request(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
-        value: Payload<T>, client: &Client)
-        -> Result<aws_sdk_s3::operation::list_objects_v2::builders::ListObjectsV2FluentBuilder, HandlerError>;
-    async fn handle_page(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
-        page: &mut aws_sdk_s3::operation::list_objects_v2::ListObjectsV2Output) -> HandlerResult;
+where
+    HandlerState: Send + 'static,
+    T: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    E: Send + Sync + 'static,
+{
+    async fn build_request(
+        &self,
+        context: MessageContext,
+        sc: &StreamContext<'_, R, E>,
+        state: &mut HandlerState,
+        value: Payload<T>,
+        client: &Client,
+    ) -> Result<
+        aws_sdk_s3::operation::list_objects_v2::builders::ListObjectsV2FluentBuilder,
+        HandlerError,
+    >;
+    async fn handle_page(
+        &self,
+        context: MessageContext,
+        sc: &StreamContext<'_, R, E>,
+        state: &mut HandlerState,
+        page: &mut aws_sdk_s3::operation::list_objects_v2::ListObjectsV2Output,
+    ) -> HandlerResult;
 }
-pub struct ListObjectsOperation { client: S3Client }
-impl ListObjectsOperation { pub fn new(client: S3Client) -> Self { Self { client } } }
+pub struct ListObjectsOperation {
+    client: S3Client,
+}
+impl ListObjectsOperation {
+    pub fn new(client: S3Client) -> Self {
+        Self { client }
+    }
+}
 #[async_trait]
 impl<HandlerState, T, R, E, H> Operation<HandlerState, T, R, E, H> for ListObjectsOperation
-where HandlerState: Send + 'static, T: Send + Sync + 'static,
-    R: Send + Sync + 'static, E: Send + Sync + 'static, H: ListObjectsHandler<HandlerState, T, R, E> {
-    async fn execute(&self, context: MessageContext, sc: &StreamContext<'_, R, E>, state: &mut HandlerState,
-        value: Payload<T>, handler: &H) -> HandlerResult {
+where
+    HandlerState: Send + 'static,
+    T: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    E: Send + Sync + 'static,
+    H: ListObjectsHandler<HandlerState, T, R, E>,
+{
+    async fn execute(
+        &self,
+        context: MessageContext,
+        sc: &StreamContext<'_, R, E>,
+        state: &mut HandlerState,
+        value: Payload<T>,
+        handler: &H,
+    ) -> HandlerResult {
         // One deadline covers every page and its mapper, including body reads.
         let context = self.client.request_context(context);
         let request = tokio::select! {
@@ -148,7 +235,9 @@ where HandlerState: Send + 'static, T: Send + Sync + 'static,
                 _ = context.cancelled() => return Err(cancelled()),
                 page = pages.next() => page,
             };
-            let Some(page) = page else { break; };
+            let Some(page) = page else {
+                break;
+            };
             let mut page = page?;
             // Preserve protocol metadata before the application mutates its page.
             let truncated = page.is_truncated().unwrap_or(false);
@@ -160,13 +249,18 @@ where HandlerState: Send + 'static, T: Send + Sync + 'static,
             }
             if truncated {
                 if next_token.as_deref().is_none_or(str::is_empty) || next_token == previous_token {
-                    return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,
-                        "S3 listing did not advance its continuation token").into());
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "S3 listing did not advance its continuation token",
+                    )
+                    .into());
                 }
                 previous_token = next_token;
             }
         }
-        if context.is_cancelled() { return Err(cancelled()); }
+        if context.is_cancelled() {
+            return Err(cancelled());
+        }
         Ok(())
     }
 }

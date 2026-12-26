@@ -48,7 +48,9 @@ fn environment(middle: RuntimeStreamConfig, links: Vec<LinkConfig>) -> RuntimeEn
         links,
     };
     let environment = RuntimeEnvironment::new(CallSemantics::FunctionCall);
-    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&model).unwrap())).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(RuntimeConfig::new(&model).unwrap()))
+        .expect("valid test configuration");
     environment
 }
 
@@ -90,13 +92,15 @@ async fn split_dispatches_parallel_branch_in_configured_order() {
     let environment = environment(
         RuntimeStreamConfig::Split(StreamConfig::new(2, "Split").into()),
         vec![
-            LinkConfig { properties: Default::default(),
+            LinkConfig {
+                properties: Default::default(),
                 from: 2,
                 to: 3,
                 call_semantics: CallSemantics::FunctionCall,
                 order: 2,
             },
-            LinkConfig { properties: Default::default(),
+            LinkConfig {
+                properties: Default::default(),
                 from: 2,
                 to: 4,
                 call_semantics: CallSemantics::ParallelCall,

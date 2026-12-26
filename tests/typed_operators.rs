@@ -29,7 +29,12 @@ impl MapFunction<u64, u64> for Increment {
 }
 struct Positive;
 impl FilterFunction<u64> for Positive {
-    async fn filter(&self, _: MessageContext, _: &dyn servicelib::runtime::common::Stream, value: &u64) -> bool {
+    async fn filter(
+        &self,
+        _: MessageContext,
+        _: &dyn servicelib::runtime::common::Stream,
+        value: &u64,
+    ) -> bool {
         *value != 0
     }
 }
@@ -79,7 +84,8 @@ async fn real_operators_share_their_live_streams_with_typed_collectors() {
             [],
         )
         .unwrap(),
-    )).expect("valid test configuration");
+    ))
+    .expect("valid test configuration");
     let streams = configs.map(|config| Stream::new(&config, env.clone()));
     let values = Arc::new(Mutex::new(Vec::new()));
     let merge_out = streams[4]
@@ -171,15 +177,21 @@ async fn heterogeneous_split_preserves_order_and_sequential_completion_for_every
                 [],
                 [],
                 [],
-                (0..3).map(|index| LinkConfig { properties: Default::default(),
+                (0..3).map(|index| LinkConfig {
+                    properties: Default::default(),
                     from: 2,
                     to: index + 3,
                     call_semantics: CallSemantics::FunctionCall,
-                    order: if flags & (1 << index) != 0 { index + 1 } else { 0 },
+                    order: if flags & (1 << index) != 0 {
+                        index + 1
+                    } else {
+                        0
+                    },
                 }),
             )
             .unwrap(),
-        )).expect("valid test configuration");
+        ))
+        .expect("valid test configuration");
         let input = Stream::<u64>::new(&input, env.clone());
         let links = SplitStream::<u64, 3>::create_links(&split, &input);
         let events = Arc::new(Mutex::new(Vec::new()));

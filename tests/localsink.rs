@@ -90,29 +90,33 @@ impl Consumer<String> for Capture {
 
 async fn run_custom_sink(environment: RuntimeEnvironment, context: MessageContext) {
     let context = context.with_stream_id("request-1");
-    let endpoint_config = CustomEndpointConfig { properties: Default::default(),
+    let endpoint_config = CustomEndpointConfig {
+        properties: Default::default(),
         enabled: true,
         id: 10,
         name: "Custom endpoint".to_owned(),
         id_data_connector: 20,
         tracing_enabled: false,
     };
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [],
-            [],
-            [CustomDataConnectorConfig { properties: Default::default(),
-                id: 20,
-                name: "Custom connector".to_owned(),
-            }
-            .into()],
-            [endpoint_config.clone().into()],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [],
+                [],
+                [CustomDataConnectorConfig {
+                    properties: Default::default(),
+                    id: 20,
+                    name: "Custom connector".to_owned(),
+                }
+                .into()],
+                [endpoint_config.clone().into()],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let source = Stream::new(&StreamConfig::new(1, "Output"), environment.clone());
     let sink = source
         .sink::<String>(&SinkStreamConfig {

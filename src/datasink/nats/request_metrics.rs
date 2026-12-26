@@ -1,5 +1,7 @@
+use crate::runtime::environment::metrics::{
+    Float64Histogram, Int64Counter, Int64Gauge, Labels, Metrics, MetricsError,
+};
 use std::time::Instant;
-use crate::runtime::environment::metrics::{Float64Histogram, Int64Counter, Int64Gauge, Labels, Metrics, MetricsError};
 
 pub(super) struct RequestMetrics {
     enabled: bool,
@@ -10,23 +12,58 @@ pub(super) struct RequestMetrics {
 }
 
 impl RequestMetrics {
-    pub(super) fn new(metrics: &Metrics, protocol: &str, connector: &str, endpoint: &str) -> Result<Self, MetricsError> {
-        let scope = metrics.scope("datasink_endpoint", Labels::from([
-            ("protocol".into(), protocol.into()), ("connector".into(), connector.into()),
-            ("endpoint".into(), endpoint.into()),
-        ]));
+    pub(super) fn new(
+        metrics: &Metrics,
+        protocol: &str,
+        connector: &str,
+        endpoint: &str,
+    ) -> Result<Self, MetricsError> {
+        let scope = metrics.scope(
+            "datasink_endpoint",
+            Labels::from([
+                ("protocol".into(), protocol.into()),
+                ("connector".into(), connector.into()),
+                ("endpoint".into(), endpoint.into()),
+            ]),
+        );
         Ok(Self {
             enabled: !metrics.is_noop(),
-            messages: scope.counter("messages_total", "Total number of successfully processed messages in data sink endpoint", Labels::new())?,
-            errors: scope.counter("events_total", "Total number of events in data sink endpoint", Labels::from([("event".into(), "request_error".into())]))?,
-            active: scope.gauge("active_requests", "Number of active requests in data sink endpoint", Labels::new())?,
-            duration: scope.histogram("request_duration_seconds", "Request duration in seconds for data sink endpoint", Labels::new(), None)?,
+            messages: scope.counter(
+                "messages_total",
+                "Total number of successfully processed messages in data sink endpoint",
+                Labels::new(),
+            )?,
+            errors: scope.counter(
+                "events_total",
+                "Total number of events in data sink endpoint",
+                Labels::from([("event".into(), "request_error".into())]),
+            )?,
+            active: scope.gauge(
+                "active_requests",
+                "Number of active requests in data sink endpoint",
+                Labels::new(),
+            )?,
+            duration: scope.histogram(
+                "request_duration_seconds",
+                "Request duration in seconds for data sink endpoint",
+                Labels::new(),
+                None,
+            )?,
         })
     }
 
     pub(super) fn start(&self) -> Request<'_> {
-        let started = if self.enabled { self.active.inc(); Some(Instant::now()) } else { None };
-        Request { metrics: self, started, success: false }
+        let started = if self.enabled {
+            self.active.inc();
+            Some(Instant::now())
+        } else {
+            None
+        };
+        Request {
+            metrics: self,
+            started,
+            success: false,
+        }
     }
 }
 
@@ -38,14 +75,22 @@ pub(super) struct Request<'a> {
     success: bool,
 }
 impl Request<'_> {
-    pub(super) fn finish(mut self, success: bool) { self.success = success; }
+    pub(super) fn finish(mut self, success: bool) {
+        self.success = success;
+    }
 }
 impl Drop for Request<'_> {
     fn drop(&mut self) {
         if let Some(started) = self.started {
             self.metrics.active.dec();
-            self.metrics.duration.observe(started.elapsed().as_secs_f64());
-            if self.success { self.metrics.messages.inc(); } else { self.metrics.errors.inc(); }
+            self.metrics
+                .duration
+                .observe(started.elapsed().as_secs_f64());
+            if self.success {
+                self.metrics.messages.inc();
+            } else {
+                self.metrics.errors.inc();
+            }
         }
     }
 }

@@ -1,4 +1,5 @@
 pub mod case;
+pub mod convert;
 pub mod delay;
 pub mod error;
 pub mod filter;
@@ -10,18 +11,18 @@ pub mod join;
 pub mod keyby;
 pub mod link;
 pub mod map;
-pub mod convert;
 pub mod merge;
 pub mod multijoin;
 pub mod process;
-pub mod sink;
 pub mod query;
+pub mod sink;
 pub use query::QueryStream;
 pub mod split;
 pub mod streamlink;
 pub mod substream;
 
 pub use case::{BuildSwitchFunction, CaseStream, TypedCaseStream, When, WhenStream};
+pub use convert::ConvertStream;
 pub use delay::{DelayFunction, DelayStream};
 pub use error::ErrorStream;
 pub use filter::{FilterFunction, FilterStream};
@@ -32,7 +33,6 @@ pub use join::{JoinFunction, JoinLink, JoinStream};
 pub use keyby::{KeyByFunction, KeyByStream};
 pub use link::LinkStream;
 pub use map::{MapFunction, MapStream};
-pub use convert::ConvertStream;
 pub use merge::MergeStream;
 pub use multijoin::{
     MultiJoinFunction, MultiJoinLinkStream, MultiJoinStream, downcast_join_values,

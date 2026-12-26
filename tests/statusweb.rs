@@ -88,7 +88,8 @@ impl Config for StatusConfig {
 
     fn data_connectors(&self) -> Vec<RuntimeDataConnectorConfig> {
         vec![
-            HttpDataConnectorConfig { properties: Default::default(),
+            HttpDataConnectorConfig {
+                properties: Default::default(),
                 id: 5,
                 name: "HTTP".to_owned(),
                 host: "127.0.0.1".to_owned(),
@@ -102,7 +103,8 @@ impl Config for StatusConfig {
 
     fn endpoints(&self) -> Vec<RuntimeEndpointConfig> {
         vec![
-            HttpEndpointConfig { properties: Default::default(),
+            HttpEndpointConfig {
+                properties: Default::default(),
                 id: 10,
                 name: "Input".to_owned(),
                 id_data_connector: 5,
@@ -130,18 +132,20 @@ async fn service_app_serves_the_complete_status_surface() {
         ..ServiceConfig::default()
     };
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            servicelib::runtime::config::CallSemantics::FunctionCall,
-            [service.clone()],
-            [],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                servicelib::runtime::config::CallSemantics::FunctionCall,
+                [service.clone()],
+                [],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let app = ServiceApp::new(environment, service).unwrap();
     app.start(MessageContext::new()).await.unwrap();
     let client = reqwest::Client::new();
@@ -185,7 +189,9 @@ where
 #[tokio::test]
 async fn status_graph_matches_the_go_runtime_contract() {
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(RuntimeConfig::new(&StatusConfig).unwrap())).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(RuntimeConfig::new(&StatusConfig).unwrap()))
+        .expect("valid test configuration");
     let environment = environment.for_service(7);
     let input = InputStream::<i32, (), String>::new(
         &InputStreamConfig {

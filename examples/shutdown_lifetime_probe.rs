@@ -69,18 +69,20 @@ fn main() {
             ..ServiceConfig::default()
         };
         let environment = RuntimeEnvironment::default();
-        environment.publish_runtime_config(Arc::new(
-            RuntimeConfig::from_parts(
-                CallSemantics::FunctionCall,
-                [service.clone()],
-                [],
-                [],
-                [],
-                [],
-                [],
-            )
-            .unwrap(),
-        )).unwrap();
+        environment
+            .publish_runtime_config(Arc::new(
+                RuntimeConfig::from_parts(
+                    CallSemantics::FunctionCall,
+                    [service.clone()],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                )
+                .unwrap(),
+            ))
+            .unwrap();
         let mut app = ServiceApp::new(environment, service).unwrap();
         app.add_component(Arc::new(BlockingStop {
             started: started.clone(),

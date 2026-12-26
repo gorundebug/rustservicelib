@@ -130,11 +130,8 @@ where
                 config.stream().name
             )));
         }
-        let (scope, payload) = make_payload(
-            storage,
-            &environment.service_name(),
-            &config.stream().name,
-        )?;
+        let (scope, payload) =
+            make_payload(storage, &environment.service_name(), &config.stream().name)?;
         Ok(Self::with_payload(
             move || {
                 let Some(config) = environment.stream_config(stream_id) else {
@@ -909,7 +906,9 @@ mod dynamic_ttl_contract {
 mod native_storage_acceptance {
     use super::*;
     use crate::api::serviceapi::JoinStorageType;
-    use crate::runtime::config::{JoinStorageGroup, RocksDBJoinStorageConfig, AerospikeJoinStorageConfig};
+    use crate::runtime::config::{
+        AerospikeJoinStorageConfig, JoinStorageGroup, RocksDBJoinStorageConfig,
+    };
     use crate::runtime::serde::{SerdeLimits, StringSerde, make_stream_serde};
     use futures::FutureExt;
 
@@ -921,8 +920,23 @@ mod native_storage_acceptance {
         }
         let directory = tempfile::tempdir().unwrap();
         let group = match kind {
-            JoinStorageType::RocksDB => JoinStorageGroup { rocksdb: Some(RocksDBJoinStorageConfig { path: directory.path().to_str().unwrap().into() }), ..Default::default() },
-            JoinStorageType::Aerospike => JoinStorageGroup { aerospike: Some(AerospikeJoinStorageConfig { hosts: hosts.unwrap(), namespace: "test".into(), set: "service_architect_join".into(), username: String::new(), password: String::new(), timeout_ms: 2000 }), ..Default::default() },
+            JoinStorageType::RocksDB => JoinStorageGroup {
+                rocksdb: Some(RocksDBJoinStorageConfig {
+                    path: directory.path().to_str().unwrap().into(),
+                }),
+                ..Default::default()
+            },
+            JoinStorageType::Aerospike => JoinStorageGroup {
+                aerospike: Some(AerospikeJoinStorageConfig {
+                    hosts: hosts.unwrap(),
+                    namespace: "test".into(),
+                    set: "service_architect_join".into(),
+                    username: String::new(),
+                    password: String::new(),
+                    timeout_ms: 2000,
+                }),
+                ..Default::default()
+            },
             _ => unreachable!(),
         };
         let make = || {

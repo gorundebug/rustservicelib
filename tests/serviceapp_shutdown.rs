@@ -50,18 +50,20 @@ async fn shutdown_timeout_is_one_upper_bound_for_the_complete_service() {
         ..ServiceConfig::default()
     };
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [service.clone()],
-            [],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [service.clone()],
+                [],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let stopped = Arc::new(AtomicBool::new(false));
     let mut app = ServiceApp::new(environment, service).unwrap();
     app.add_component(Arc::new(SlowComponent {
@@ -71,7 +73,10 @@ async fn shutdown_timeout_is_one_upper_bound_for_the_complete_service() {
     app.start(MessageContext::new()).await.unwrap();
 
     let started = Instant::now();
-    assert!(matches!(app.stop(MessageContext::new()).await, Err(RuntimeError::ContextCancelled)));
+    assert!(matches!(
+        app.stop(MessageContext::new()).await,
+        Err(RuntimeError::ContextCancelled)
+    ));
 
     assert!(
         started.elapsed() < Duration::from_millis(70),

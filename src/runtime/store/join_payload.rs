@@ -8,7 +8,7 @@ use async_trait::async_trait;
 
 use super::{DynValue, JoinValues};
 use crate::runtime::{
-    config::{JoinStorageGroup, RocksDBJoinStorageConfig, AerospikeJoinStorageConfig},
+    config::{AerospikeJoinStorageConfig, JoinStorageGroup, RocksDBJoinStorageConfig},
     environment::{RuntimeError, RuntimeResult},
     serde::StreamSerde,
 };
@@ -139,8 +139,14 @@ pub(crate) fn make_payload(
 }
 
 #[cfg(not(feature = "rocksdb"))]
-fn make_rocksdb(_: &RocksDBJoinStorageConfig, _: &str, _: &str) -> RuntimeResult<Arc<dyn JoinPayload>> {
-    Err(RuntimeError::InvalidConfiguration("RocksDB Join requires the rocksdb Cargo feature".into()))
+fn make_rocksdb(
+    _: &RocksDBJoinStorageConfig,
+    _: &str,
+    _: &str,
+) -> RuntimeResult<Arc<dyn JoinPayload>> {
+    Err(RuntimeError::InvalidConfiguration(
+        "RocksDB Join requires the rocksdb Cargo feature".into(),
+    ))
 }
 
 #[cfg(feature = "rocksdb")]
@@ -266,8 +272,12 @@ struct AerospikePayload {
 impl AerospikePayload {
     fn new(config: &AerospikeJoinStorageConfig) -> Self {
         Self {
-            hosts: config.hosts.clone(), namespace: config.namespace.clone(), set: config.set.clone(),
-            user: config.username.clone(), password: config.password.clone(), timeout_ms: config.timeout_ms as u32,
+            hosts: config.hosts.clone(),
+            namespace: config.namespace.clone(),
+            set: config.set.clone(),
+            user: config.username.clone(),
+            password: config.password.clone(),
+            timeout_ms: config.timeout_ms as u32,
             client: tokio::sync::RwLock::new(None),
         }
     }

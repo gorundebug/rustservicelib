@@ -1,5 +1,5 @@
 pub mod properties;
-pub use properties::{Properties, PropertyValue, PropertyError};
+pub use properties::{Properties, PropertyError, PropertyValue};
 
 use serde::{Deserialize, Serialize};
 
@@ -7,14 +7,20 @@ use crate::api;
 pub use crate::api::JoinType;
 
 mod query;
-pub use query::{S3AWSDataConnectorConfig, S3QueryEndpointConfig, S3QueryOperation, PostgreSQLSQLxDataConnectorConfig, PostgreSQLQueryOperation, QueryEndpointConfig};
+pub use query::{
+    PostgreSQLQueryOperation, PostgreSQLSQLxDataConnectorConfig, QueryEndpointConfig,
+    S3AWSDataConnectorConfig, S3QueryEndpointConfig, S3QueryOperation,
+};
 
 mod loader;
 pub(crate) mod nats;
 pub use nats::{NatsDataConnectorConfig, NatsEndpointConfig};
-mod runtime;
 mod join_storage;
-pub use join_storage::{JoinStorageGroup, HashMapJoinStorageConfig, RocksDBJoinStorageConfig, AerospikeJoinStorageConfig};
+mod runtime;
+pub use join_storage::{
+    AerospikeJoinStorageConfig, HashMapJoinStorageConfig, JoinStorageGroup,
+    RocksDBJoinStorageConfig,
+};
 
 pub use loader::{Config, ConfigLoader};
 pub use runtime::RuntimeConfig;
@@ -641,7 +647,6 @@ pub enum CallSemantics {
     },
 }
 
-
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct LinkConfig {
     pub from: i32,
@@ -777,7 +782,11 @@ pub struct InputStreamConfig {
 pub struct ProcessStreamConfig {
     #[serde(flatten)]
     pub stream: StreamConfig,
-    #[serde(rename = "visualStyle", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "visualStyle",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub visual_style: Option<api::VisualStyle>,
 }
 
@@ -996,91 +1005,346 @@ impl From<StreamConfig> for RuntimeStreamConfig {
     }
 }
 
-impl From<NatsDataConnectorConfig> for RuntimeDataConnectorConfig { fn from(config: NatsDataConnectorConfig) -> Self { Self::Nats(config) } }
-impl From<NatsEndpointConfig> for RuntimeEndpointConfig { fn from(config: NatsEndpointConfig) -> Self { Self::Nats(config) } }
+impl From<NatsDataConnectorConfig> for RuntimeDataConnectorConfig {
+    fn from(config: NatsDataConnectorConfig) -> Self {
+        Self::Nats(config)
+    }
+}
+impl From<NatsEndpointConfig> for RuntimeEndpointConfig {
+    fn from(config: NatsEndpointConfig) -> Self {
+        Self::Nats(config)
+    }
+}
 
 impl From<PostgreSQLSQLxDataConnectorConfig> for RuntimeDataConnectorConfig {
-    fn from(config: PostgreSQLSQLxDataConnectorConfig) -> Self { Self::PostgreSQLSQLx(config) }
+    fn from(config: PostgreSQLSQLxDataConnectorConfig) -> Self {
+        Self::PostgreSQLSQLx(config)
+    }
 }
 impl From<QueryEndpointConfig> for RuntimeEndpointConfig {
-    fn from(config: QueryEndpointConfig) -> Self { Self::Query(config) }
+    fn from(config: QueryEndpointConfig) -> Self {
+        Self::Query(config)
+    }
 }
 
 impl From<S3AWSDataConnectorConfig> for RuntimeDataConnectorConfig {
-    fn from(config: S3AWSDataConnectorConfig) -> Self { Self::S3AWS(config) }
+    fn from(config: S3AWSDataConnectorConfig) -> Self {
+        Self::S3AWS(config)
+    }
 }
 impl From<S3QueryEndpointConfig> for RuntimeEndpointConfig {
-    fn from(config: S3QueryEndpointConfig) -> Self { Self::S3Query(config) }
+    fn from(config: S3QueryEndpointConfig) -> Self {
+        Self::S3Query(config)
+    }
 }
 
 impl ServiceConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["color", "defaultCallSemantics", "defaultGrpcTimeout", "default_call_semantics", "default_grpc_timeout", "environment", "grpcHost", "grpcPort", "grpc_host", "grpc_port", "httpHost", "httpPort", "http_host", "http_port", "id", "kubernetesWorkloadType", "kubernetes_workload_type", "livenessHandler", "liveness_handler", "logLevel", "log_level", "metricsHandler", "metrics_handler", "modulePath", "module_path", "name", "programmingLanguage", "programming_language", "readinessHandler", "readiness_handler", "shutdownTimeout", "shutdown_timeout", "startupHandler", "startup_handler", "statusHandler", "status_handler"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "color",
+            "defaultCallSemantics",
+            "defaultGrpcTimeout",
+            "default_call_semantics",
+            "default_grpc_timeout",
+            "environment",
+            "grpcHost",
+            "grpcPort",
+            "grpc_host",
+            "grpc_port",
+            "httpHost",
+            "httpPort",
+            "http_host",
+            "http_port",
+            "id",
+            "kubernetesWorkloadType",
+            "kubernetes_workload_type",
+            "livenessHandler",
+            "liveness_handler",
+            "logLevel",
+            "log_level",
+            "metricsHandler",
+            "metrics_handler",
+            "modulePath",
+            "module_path",
+            "name",
+            "programmingLanguage",
+            "programming_language",
+            "readinessHandler",
+            "readiness_handler",
+            "shutdownTimeout",
+            "shutdown_timeout",
+            "startupHandler",
+            "startup_handler",
+            "statusHandler",
+            "status_handler",
+        ]);
+    }
 }
 
 impl PoolConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["executorsCount", "executors_count", "name", "queueCapacity", "queue_capacity"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "executorsCount",
+            "executors_count",
+            "name",
+            "queueCapacity",
+            "queue_capacity",
+        ]);
+    }
 }
 
 impl ModuleConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["name", "path"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&["name", "path"]);
+    }
 }
 
 impl TypeConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["dataType", "data_type", "definitionFormat", "definition_format", "keyType", "key_type", "module", "name", "package", "publicType", "public_type", "transferByValue", "transfer_by_value", "type", "typeDefinition", "typeImport", "type_definition", "type_import", "useAlias", "use_alias", "valueType", "value_type"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "dataType",
+            "data_type",
+            "definitionFormat",
+            "definition_format",
+            "keyType",
+            "key_type",
+            "module",
+            "name",
+            "package",
+            "publicType",
+            "public_type",
+            "transferByValue",
+            "transfer_by_value",
+            "type",
+            "typeDefinition",
+            "typeImport",
+            "type_definition",
+            "type_import",
+            "useAlias",
+            "use_alias",
+            "valueType",
+            "value_type",
+        ]);
+    }
 }
 
 impl HttpDataConnectorConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["address", "host", "id", "name", "port", "useDedicatedListener", "use_dedicated_listener"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "address",
+            "host",
+            "id",
+            "name",
+            "port",
+            "useDedicatedListener",
+            "use_dedicated_listener",
+        ]);
+    }
 }
 
 impl HttpEndpointConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["httpMethodType", "http_method_type", "id", "idDataConnector", "id_data_connector", "name", "path", "tracingEnabled", "tracing_enabled"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "httpMethodType",
+            "http_method_type",
+            "id",
+            "idDataConnector",
+            "id_data_connector",
+            "name",
+            "path",
+            "tracingEnabled",
+            "tracing_enabled",
+        ]);
+    }
 }
 
 impl GrpcDataConnectorConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["address", "connectionsCount", "connections_count", "id", "name"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "address",
+            "connectionsCount",
+            "connections_count",
+            "id",
+            "name",
+        ]);
+    }
 }
 
 impl GrpcEndpointConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["grpcMethodType", "grpc_method_type", "id", "idDataConnector", "id_data_connector", "name", "tracingEnabled", "tracing_enabled"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "grpcMethodType",
+            "grpc_method_type",
+            "id",
+            "idDataConnector",
+            "id_data_connector",
+            "name",
+            "tracingEnabled",
+            "tracing_enabled",
+        ]);
+    }
 }
 
 impl KafkaDataConnectorConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["async", "brokers", "dialTimeout", "dial_timeout", "id", "name", "password", "saslMechanism", "sasl_mechanism", "securityProtocol", "security_protocol", "usePartitioner", "use_partitioner", "username", "version"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "async",
+            "brokers",
+            "dialTimeout",
+            "dial_timeout",
+            "id",
+            "name",
+            "password",
+            "saslMechanism",
+            "sasl_mechanism",
+            "securityProtocol",
+            "security_protocol",
+            "usePartitioner",
+            "use_partitioner",
+            "username",
+            "version",
+        ]);
+    }
 }
 
 impl KafkaEndpointConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["consumerGroup", "consumer_group", "createTopic", "create_topic", "enabled", "id", "idDataConnector", "id_data_connector", "name", "partitions", "replicationFactor", "replication_factor", "topic", "tracingEnabled", "tracing_enabled"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "consumerGroup",
+            "consumer_group",
+            "createTopic",
+            "create_topic",
+            "enabled",
+            "id",
+            "idDataConnector",
+            "id_data_connector",
+            "name",
+            "partitions",
+            "replicationFactor",
+            "replication_factor",
+            "topic",
+            "tracingEnabled",
+            "tracing_enabled",
+        ]);
+    }
 }
 
 impl CronDataConnectorConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["id", "name"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&["id", "name"]);
+    }
 }
 
 impl TemporalDataConnectorConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["address", "id", "identity", "name", "namespace"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&["address", "id", "identity", "name", "namespace"]);
+    }
 }
 
 impl CronEndpointConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["enabled", "id", "idDataConnector", "id_data_connector", "missedRunPolicy", "missed_run_policy", "name", "overlapPolicy", "overlap_policy", "schedule", "timezone", "tracingEnabled", "tracing_enabled"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "enabled",
+            "id",
+            "idDataConnector",
+            "id_data_connector",
+            "missedRunPolicy",
+            "missed_run_policy",
+            "name",
+            "overlapPolicy",
+            "overlap_policy",
+            "schedule",
+            "timezone",
+            "tracingEnabled",
+            "tracing_enabled",
+        ]);
+    }
 }
 
 impl TemporalEndpointConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["activityHeartbeatTimeout", "activityStartToCloseTimeout", "activity_heartbeat_timeout", "activity_start_to_close_timeout", "enabled", "id", "idDataConnector", "id_data_connector", "maxConcurrentActivities", "maxConcurrentWorkflowTasks", "max_concurrent_activities", "max_concurrent_workflow_tasks", "maximumAttempts", "maximum_attempts", "missedRunPolicy", "missed_run_policy", "name", "overlapPolicy", "overlap_policy", "schedule", "scheduleId", "schedule_id", "taskQueue", "task_queue", "timezone", "tracingEnabled", "tracing_enabled", "workflowExecutionTimeout", "workflow_execution_timeout"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "activityHeartbeatTimeout",
+            "activityStartToCloseTimeout",
+            "activity_heartbeat_timeout",
+            "activity_start_to_close_timeout",
+            "enabled",
+            "id",
+            "idDataConnector",
+            "id_data_connector",
+            "maxConcurrentActivities",
+            "maxConcurrentWorkflowTasks",
+            "max_concurrent_activities",
+            "max_concurrent_workflow_tasks",
+            "maximumAttempts",
+            "maximum_attempts",
+            "missedRunPolicy",
+            "missed_run_policy",
+            "name",
+            "overlapPolicy",
+            "overlap_policy",
+            "schedule",
+            "scheduleId",
+            "schedule_id",
+            "taskQueue",
+            "task_queue",
+            "timezone",
+            "tracingEnabled",
+            "tracing_enabled",
+            "workflowExecutionTimeout",
+            "workflow_execution_timeout",
+        ]);
+    }
 }
 
 impl CustomDataConnectorConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["id", "name"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&["id", "name"]);
+    }
 }
 
 impl CustomEndpointConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["enabled", "id", "idDataConnector", "id_data_connector", "name", "tracingEnabled", "tracing_enabled"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "enabled",
+            "id",
+            "idDataConnector",
+            "id_data_connector",
+            "name",
+            "tracingEnabled",
+            "tracing_enabled",
+        ]);
+    }
 }
 
 impl LinkConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["order", "callSemantics", "call_semantics", "from", "to"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties =
+            values.excluding(&["order", "callSemantics", "call_semantics", "from", "to"]);
+    }
 }
 
 impl StreamConfig {
-    pub fn set_properties_from(&mut self, values: &Properties) { self.properties = values.excluding(&["component", "id", "idService", "idSource", "idSources", "id_service", "id_source", "id_sources", "keyType", "key_type", "name", "pipeline", "valueType", "value_type", "xPos", "x_pos", "yPos", "y_pos"]); }
+    pub fn set_properties_from(&mut self, values: &Properties) {
+        self.properties = values.excluding(&[
+            "component",
+            "id",
+            "idService",
+            "idSource",
+            "idSources",
+            "id_service",
+            "id_source",
+            "id_sources",
+            "keyType",
+            "key_type",
+            "name",
+            "pipeline",
+            "valueType",
+            "value_type",
+            "xPos",
+            "x_pos",
+            "yPos",
+            "y_pos",
+        ]);
+    }
 }

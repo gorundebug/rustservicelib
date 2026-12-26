@@ -77,7 +77,12 @@ impl FilterFunction<LargeValue> for Keep {
 struct Wait;
 
 impl DelayFunction<LargeValue> for Wait {
-    async fn duration(&self, _: MessageContext, _: &dyn servicelib::runtime::common::Stream, _: &LargeValue) -> Duration {
+    async fn duration(
+        &self,
+        _: MessageContext,
+        _: &dyn servicelib::runtime::common::Stream,
+        _: &LargeValue,
+    ) -> Duration {
         Duration::from_millis(1)
     }
 }
@@ -128,35 +133,39 @@ async fn local_links_preserve_large_payload_and_do_not_invoke_serde() {
                 if custom_serde {
                     environment.set_serde_provider(provider).unwrap();
                 }
-                environment.publish_runtime_config(Arc::new(
-                    RuntimeConfig::from_parts(
-                        CallSemantics::FunctionCall,
-                        [],
-                        [
-                            RuntimeStreamConfig::from(root_config.clone()),
-                            RuntimeStreamConfig::from(split_config.clone()),
-                            RuntimeStreamConfig::from(left_config.clone()),
-                            RuntimeStreamConfig::from(right_config.clone()),
-                            RuntimeStreamConfig::from(merge_config.clone()),
-                            RuntimeStreamConfig::from(delay_config.clone()),
-                            RuntimeStreamConfig::from(observer_config),
-                        ],
-                        [PoolConfig { properties: Default::default(),
-                            name: "worker".into(),
-                            executors_count: 1,
-                            queue_capacity: 0,
-                        }],
-                        [],
-                        [],
-                        [3, 4].map(|to| LinkConfig { properties: Default::default(),
-                            from: 2,
-                            to,
-                            call_semantics: semantics.clone(),
-                            order: 0,
-                        }),
-                    )
-                    .unwrap(),
-                )).expect("valid test configuration");
+                environment
+                    .publish_runtime_config(Arc::new(
+                        RuntimeConfig::from_parts(
+                            CallSemantics::FunctionCall,
+                            [],
+                            [
+                                RuntimeStreamConfig::from(root_config.clone()),
+                                RuntimeStreamConfig::from(split_config.clone()),
+                                RuntimeStreamConfig::from(left_config.clone()),
+                                RuntimeStreamConfig::from(right_config.clone()),
+                                RuntimeStreamConfig::from(merge_config.clone()),
+                                RuntimeStreamConfig::from(delay_config.clone()),
+                                RuntimeStreamConfig::from(observer_config),
+                            ],
+                            [PoolConfig {
+                                properties: Default::default(),
+                                name: "worker".into(),
+                                executors_count: 1,
+                                queue_capacity: 0,
+                            }],
+                            [],
+                            [],
+                            [3, 4].map(|to| LinkConfig {
+                                properties: Default::default(),
+                                from: 2,
+                                to,
+                                call_semantics: semantics.clone(),
+                                order: 0,
+                            }),
+                        )
+                        .unwrap(),
+                    ))
+                    .expect("valid test configuration");
                 let fifo = if mode == 3 {
                     let pool = TaskPool::new("worker", environment.clone()).unwrap();
                     environment.register_task_pool(pool.clone()).unwrap();
@@ -210,12 +219,17 @@ async fn local_links_preserve_large_payload_and_do_not_invoke_serde() {
                     results.push(payload);
                 }
                 if let Some(pool) = fifo {
-                    pool.stop(servicelib::runtime::common::MessageContext::new()).await;
+                    pool.stop(servicelib::runtime::common::MessageContext::new())
+                        .await;
                 }
                 if let Some(pool) = priority {
-                    pool.stop(servicelib::runtime::common::MessageContext::new()).await;
+                    pool.stop(servicelib::runtime::common::MessageContext::new())
+                        .await;
                 }
-                environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+                environment
+                    .delay_pool()
+                    .stop(servicelib::runtime::common::MessageContext::new())
+                    .await;
                 assert_eq!(CODEC_CALLS.load(Ordering::SeqCst), 0);
                 assert_eq!(dropped.load(Ordering::SeqCst), 0);
                 results.pop();

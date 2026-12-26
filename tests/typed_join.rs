@@ -56,7 +56,10 @@ fn environment(join_type: JoinType, ttl: Duration) -> (RuntimeEnvironment, JoinS
     let mut join = JoinStreamConfig {
         stream: StreamConfig::new(3, "join"),
         join_type,
-        join_storage: servicelib::runtime::config::JoinStorageGroup { hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}), ..Default::default() },
+        join_storage: servicelib::runtime::config::JoinStorageGroup {
+            hash_map: Some(servicelib::runtime::config::HashMapJoinStorageConfig {}),
+            ..Default::default()
+        },
         ttl,
         renew_ttl: false,
     };
@@ -66,23 +69,25 @@ fn environment(join_type: JoinType, ttl: Duration) -> (RuntimeEnvironment, JoinS
     let mut result = StreamConfig::new(4, "result");
     result.id_source = 3;
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                RuntimeStreamConfig::from(MapStreamConfig::from(StreamConfig::new(1, "left"))),
-                RuntimeStreamConfig::from(MapStreamConfig::from(StreamConfig::new(2, "right"))),
-                RuntimeStreamConfig::from(join.clone()),
-                RuntimeStreamConfig::from(MapStreamConfig::from(result)),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    RuntimeStreamConfig::from(MapStreamConfig::from(StreamConfig::new(1, "left"))),
+                    RuntimeStreamConfig::from(MapStreamConfig::from(StreamConfig::new(2, "right"))),
+                    RuntimeStreamConfig::from(join.clone()),
+                    RuntimeStreamConfig::from(MapStreamConfig::from(result)),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     (environment, join)
 }
 
@@ -157,7 +162,10 @@ async fn typed_join_shares_state_between_inputs_and_preserves_public_entries() {
             .emit(MessageContext::new(), Payload::new((100, 7)))
             .await;
         assert_eq!(receiver.try_recv().unwrap().1, (100, 7));
-        environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+        environment
+            .delay_pool()
+            .stop(servicelib::runtime::common::MessageContext::new())
+            .await;
     })
     .await
     .unwrap();
@@ -193,5 +201,8 @@ async fn ttl_retains_typed_output_after_operator_handles_are_dropped() {
         .unwrap();
     assert_eq!(context.stream_id(), Some("ttl"));
     assert_eq!(result, (7, 11));
-    environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+    environment
+        .delay_pool()
+        .stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }

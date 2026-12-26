@@ -54,21 +54,23 @@ fn graph() -> (
     let mut output_config = StreamConfig::new(2, "output");
     output_config.id_source = 1;
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                RuntimeStreamConfig::from(input_config.clone()),
-                RuntimeStreamConfig::from(MapStreamConfig::from(output_config.clone())),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    RuntimeStreamConfig::from(input_config.clone()),
+                    RuntimeStreamConfig::from(MapStreamConfig::from(output_config.clone())),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let input = InputStream::new(&input_config, environment.clone());
     let output = Stream::new(&output_config, environment.clone());
     let result = input.set_source_typed(&output).unwrap();
@@ -123,7 +125,10 @@ async fn typed_input_keeps_concurrent_results_context_and_public_result_entry() 
         weak.upgrade().is_none(),
         "result link must not retain the input graph in an Arc cycle"
     );
-    environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+    environment
+        .delay_pool()
+        .stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }
 
 struct PendingResult {
@@ -167,5 +172,8 @@ async fn typed_input_retains_pending_result_without_retaining_the_input_graph() 
         .unwrap();
     assert_eq!(receiver.try_recv().unwrap(), 42);
     assert!(weak.upgrade().is_none());
-    environment.delay_pool().stop(servicelib::runtime::common::MessageContext::new()).await;
+    environment
+        .delay_pool()
+        .stop(servicelib::runtime::common::MessageContext::new())
+        .await;
 }

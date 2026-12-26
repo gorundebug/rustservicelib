@@ -104,25 +104,27 @@ async fn http_sink_preserves_lifecycle_correlation_and_metrics() {
     });
     let url = format!("http://{address}/reserve");
     let environment = RuntimeEnvironment::default();
-    environment.publish_runtime_config(Arc::new(
-        RuntimeConfig::from_parts(
-            CallSemantics::FunctionCall,
-            [],
-            [
-                StreamConfig::new(1, "orders").into(),
-                SinkStreamConfig {
-                    stream: StreamConfig::new(2, "reserve inventory"),
-                    endpoint_id: 3,
-                }
-                .into(),
-            ],
-            [],
-            [],
-            [],
-            [],
-        )
-        .unwrap(),
-    )).expect("valid test configuration");
+    environment
+        .publish_runtime_config(Arc::new(
+            RuntimeConfig::from_parts(
+                CallSemantics::FunctionCall,
+                [],
+                [
+                    StreamConfig::new(1, "orders").into(),
+                    SinkStreamConfig {
+                        stream: StreamConfig::new(2, "reserve inventory"),
+                        endpoint_id: 3,
+                    }
+                    .into(),
+                ],
+                [],
+                [],
+                [],
+                [],
+            )
+            .unwrap(),
+        ))
+        .expect("valid test configuration");
     let source = Stream::new(&StreamConfig::new(1, "orders"), environment.clone());
     let sink = source
         .sink_with_result::<u32, String>(&SinkStreamConfig {
@@ -138,7 +140,8 @@ async fn http_sink_preserves_lifecycle_correlation_and_metrics() {
     let events = Arc::new(Mutex::new(Vec::new()));
     make_endpoint_consumer(
         &sink,
-        HttpEndpointConfig { properties: Default::default(),
+        HttpEndpointConfig {
+            properties: Default::default(),
             id: 3,
             name: "reserve".to_owned(),
             id_data_connector: 5,
@@ -146,7 +149,8 @@ async fn http_sink_preserves_lifecycle_correlation_and_metrics() {
             http_method_type: HTTPMethodType::POST,
             path: "/reserve".to_owned(),
         },
-        HttpDataConnectorConfig { properties: Default::default(),
+        HttpDataConnectorConfig {
+            properties: Default::default(),
             id: 5,
             name: "inventory".to_owned(),
             host: "inventory".to_owned(),
