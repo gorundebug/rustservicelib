@@ -158,8 +158,8 @@ makers.find_offers = Arc::new(move |context, config, environment| {
 The service does not start when a call is registered on the service environment,
 twice, for a SubStream outside the graph, or as part of a cycle. Registration
 after the graph was built panics. The status graph lists the registered calls in
-`substream_calls`. An unregistered call still works; it is only missing from
-these checks.
+`idCalls` of the calling stream, or of the endpoint when the function belongs to
+one. An unregistered call still works; it is only missing from these checks.
 
 Concurrent and nested invocations have separate collectors even when they share
 a stream ID. A collector receives the original caller context; callbacks for one
@@ -301,9 +301,8 @@ make api-check
 ```
 
 The generated Rust API is committed so standalone checkouts do not need the Go repository.
-The API generator requires PyYAML (`scripts/requirements-api.txt`). Set `PYTHON`
-to a Python environment containing it when running the API commands; the Docker
-test image includes this dependency.
+Both commands run in Docker and read the schema from a neighbouring `servicelib`
+checkout. `make fmt` and `make lint` run in Docker too.
 
 ---
 

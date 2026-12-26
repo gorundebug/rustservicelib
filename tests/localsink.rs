@@ -8,7 +8,7 @@ use servicelib::{
         EndpointHandler, HandlerResult, SinkCallback, make_custom_endpoint_consumer,
     },
     runtime::{
-        common::{Consumer, RuntimeStream},
+        common::Consumer,
         config::{
             CallSemantics, CustomDataConnectorConfig, CustomEndpointConfig, RuntimeConfig,
             SinkStreamConfig, StreamConfig,

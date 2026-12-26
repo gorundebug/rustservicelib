@@ -38,30 +38,6 @@ fn operation_context(context: MessageContext, timeout: std::time::Duration) -> M
     if timeout.is_zero() { context } else { context.with_timeout_limit(timeout) }
 }
 
-#[cfg(test)]
-mod timeout_tests {
-    use super::*;
-    use std::time::Duration;
-
-    #[test]
-    fn operation_deadline_preserves_shorter_caller_deadline_and_zero_disables_cap() {
-        let parent = MessageContext::new().with_timeout_limit(Duration::from_secs(1));
-        assert_eq!(operation_context(parent.clone(), Duration::ZERO).deadline(), parent.deadline());
-        assert_eq!(operation_context(parent.clone(), Duration::from_secs(10)).deadline(), parent.deadline());
-        assert!(operation_context(parent.clone(), Duration::from_millis(10)).deadline() < parent.deadline());
-        assert!(operation_context(MessageContext::new(), Duration::ZERO).deadline().is_none());
-    }
-
-    #[tokio::test]
-    async fn operation_deadline_cancels_wait_without_cancelling_parent() {
-        let parent = MessageContext::new();
-        let request = operation_context(parent.clone(), Duration::from_millis(1));
-        tokio::time::timeout(Duration::from_secs(1), request.cancelled()).await.unwrap();
-        assert!(request.is_cancelled());
-        assert!(!parent.is_cancelled());
-    }
-}
-
 fn cancelled() -> HandlerError {
     std::io::Error::new(std::io::ErrorKind::Interrupted, "PostgreSQL Query cancelled").into()
 }
@@ -221,5 +197,29 @@ impl crate::runtime::environment::Lifecycle for Connector {
             _ = self.pool.close() => Ok(()),
             _ = context.cancelled() => Err(RuntimeError::Transport("PostgreSQL pool close deadline exceeded".into())),
         }
+    }
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn operation_deadline_preserves_shorter_caller_deadline_and_zero_disables_cap() {
+        let parent = MessageContext::new().with_timeout_limit(Duration::from_secs(1));
+        assert_eq!(operation_context(parent.clone(), Duration::ZERO).deadline(), parent.deadline());
+        assert_eq!(operation_context(parent.clone(), Duration::from_secs(10)).deadline(), parent.deadline());
+        assert!(operation_context(parent.clone(), Duration::from_millis(10)).deadline() < parent.deadline());
+        assert!(operation_context(MessageContext::new(), Duration::ZERO).deadline().is_none());
+    }
+
+    #[tokio::test]
+    async fn operation_deadline_cancels_wait_without_cancelling_parent() {
+        let parent = MessageContext::new();
+        let request = operation_context(parent.clone(), Duration::from_millis(1));
+        tokio::time::timeout(Duration::from_secs(1), request.cancelled()).await.unwrap();
+        assert!(request.is_cancelled());
+        assert!(!parent.is_cancelled());
     }
 }

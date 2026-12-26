@@ -13,7 +13,6 @@ use servicelib::{
     MessageContext, Payload, SubStream, SubStreamCollector, SubStreamCollectorFunc,
     operators::MapFunction,
     runtime::{
-        common::RuntimeStream,
         config::{
             CallSemantics, MapStreamConfig, RuntimeConfig, RuntimeStreamConfig, StreamConfig,
             SubStreamConfig,

@@ -202,7 +202,7 @@ where
             return Ok(());
         }
         let scope = environment.metrics().scope(
-            &format!("{}_join_storage", self.inner.scope),
+            format!("{}_join_storage", self.inner.scope),
             [
                 ("service".to_owned(), environment.service_name()),
                 ("name".to_owned(), name.to_owned()),

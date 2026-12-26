@@ -13,7 +13,7 @@ use servicelib::{
     datasource::kafka::{ConsumerMessage, EndpointHandler, HandlerError, HandlerResult,
         RdkafkaKafkaDataSource, ResultContext, StreamContext},
     operators::{InputStream, MapFunction},
-    runtime::{common::RuntimeStream, collector::Collect,
+    runtime::{collector::Collect,
         config::{CallSemantics, InputStreamConfig, KafkaDataConnectorConfig,
             KafkaEndpointConfig, RuntimeConfig, StreamConfig},
         environment::{Lifecycle, RuntimeEnvironment}},

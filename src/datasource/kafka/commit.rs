@@ -43,6 +43,7 @@ impl Drop for Event {
 struct CancelOnDrop(CancellationToken);
 impl Drop for CancelOnDrop { fn drop(&mut self) { self.0.cancel(); } }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn commit(
     consumer: Arc<BaseConsumer<CheckpointContext>>, assignments: Arc<Assignments>,
     topic: String, partition: i32, generation: u64, offset: i64,
@@ -91,7 +92,7 @@ pub(super) async fn commit(
             // callback queue. Never block a Tokio worker or the assignment lock.
             let event = unsafe { bindings::rd_kafka_queue_poll(queue.0.as_ptr(), 25) };
             let Some(event) = NonNull::new(event).map(Event) else { continue };
-            if unsafe { bindings::rd_kafka_event_type(event.0.as_ptr()) } != bindings::RD_KAFKA_EVENT_OFFSET_COMMIT as i32 {
+            if unsafe { bindings::rd_kafka_event_type(event.0.as_ptr()) } != bindings::RD_KAFKA_EVENT_OFFSET_COMMIT {
                 return Err("Kafka unexpected commit event; outcome unknown".into());
             }
             let status = unsafe { bindings::rd_kafka_event_error(event.0.as_ptr()) };

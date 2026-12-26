@@ -40,15 +40,15 @@ struct Handler {
 impl EndpointHandler<(), String, String, String> for Handler {
     fn restore_checkpoint(&self, context: &MessageContext, _: &StreamContext<String, String, String>)
         -> HandlerResult<Option<CheckpointOffsets>> {
-        if let Some(probe)=&self.probe {
-            if probe.calls.fetch_add(1,std::sync::atomic::Ordering::SeqCst)==1 {
-                probe.entered.store(true,std::sync::atomic::Ordering::SeqCst);
-                let before=probe.ticks.load(std::sync::atomic::Ordering::SeqCst);
-                if probe.cancel_wait {
-                    while !context.is_cancelled() { std::thread::sleep(Duration::from_millis(5)); }
-                } else { std::thread::sleep(Duration::from_millis(200)); }
-                probe.progressed.store(probe.ticks.load(std::sync::atomic::Ordering::SeqCst)-before,std::sync::atomic::Ordering::SeqCst);
-            }
+        if let Some(probe)=&self.probe
+            && probe.calls.fetch_add(1,std::sync::atomic::Ordering::SeqCst)==1
+        {
+            probe.entered.store(true,std::sync::atomic::Ordering::SeqCst);
+            let before=probe.ticks.load(std::sync::atomic::Ordering::SeqCst);
+            if probe.cancel_wait {
+                while !context.is_cancelled() { std::thread::sleep(Duration::from_millis(5)); }
+            } else { std::thread::sleep(Duration::from_millis(200)); }
+            probe.progressed.store(probe.ticks.load(std::sync::atomic::Ordering::SeqCst)-before,std::sync::atomic::Ordering::SeqCst);
         }
         if self.ordinary { Ok(None) } else { Ok(Some(self.offsets.lock().unwrap().clone())) }
     }

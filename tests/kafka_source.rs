@@ -15,7 +15,6 @@ use servicelib::{
     },
     operators::{InputStream, MapFunction},
     runtime::{
-        common::RuntimeStream,
         config::{
             CallSemantics, InputStreamConfig, KafkaDataConnectorConfig, KafkaEndpointConfig,
             RuntimeConfig, StreamConfig,

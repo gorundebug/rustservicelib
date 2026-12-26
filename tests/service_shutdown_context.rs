@@ -38,7 +38,7 @@ impl DataSink for Sink {
 
 fn app(timeout: i32, http_port: u16) -> (ServiceApp, Arc<Sink>) {
     let config = ServiceConfig { id: 1, name: "context-shutdown".into(),
-        http_host: "127.0.0.1".into(), http_port: http_port.into(),
+        http_host: "127.0.0.1".into(), http_port,
         grpc_host: "127.0.0.1".into(), grpc_port: 0,
         shutdown_timeout: timeout.into(), ..ServiceConfig::default() };
     let environment = RuntimeEnvironment::default();

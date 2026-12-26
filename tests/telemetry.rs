@@ -7,7 +7,6 @@ use servicelib::{
     MessageContext, Payload, Stream, SubStream, SubStreamCollectorFunc,
     operators::MapFunction,
     runtime::{
-        common::RuntimeStream,
         config::{
             CallSemantics, MapStreamConfig, RuntimeConfig, RuntimeStreamConfig, StreamConfig,
             SubStreamConfig,

@@ -91,11 +91,11 @@ where
     E: Send + Sync + 'static,
 {
     async fn consume(&self, context: MessageContext, payload: Payload<T>) {
-        if let Some(endpoint) = self.runtime_environment().runtime_config().endpoint_by_id(self.endpoint_id) {
-            if matches!(endpoint.as_ref(), RuntimeEndpointConfig::Query(config) if !config.enabled)
-                || matches!(endpoint.as_ref(), RuntimeEndpointConfig::S3Query(config) if !config.enabled) {
-                return;
-            }
+        if let Some(endpoint) = self.runtime_environment().runtime_config().endpoint_by_id(self.endpoint_id)
+            && (matches!(endpoint.as_ref(), RuntimeEndpointConfig::Query(config) if !config.enabled)
+                || matches!(endpoint.as_ref(), RuntimeEndpointConfig::S3Query(config) if !config.enabled))
+        {
+            return;
         }
         let (context, span) = RuntimeStream::start_span(self, context, "stream.query");
         if let Some(consumer) = self.query_consumer.get() {

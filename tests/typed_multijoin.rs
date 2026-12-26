@@ -7,7 +7,7 @@ use servicelib::{
     operators::{MultiJoinFunction, MultiJoinStream, downcast_join_values},
     runtime::{
         collector::Collect,
-        common::{Consumer, RuntimeStream},
+        common::Consumer,
         config::{
             CallSemantics, MapStreamConfig, MultiJoinStreamConfig, RuntimeConfig,
             RuntimeStreamConfig, StreamConfig,

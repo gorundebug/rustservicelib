@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use servicelib::{
-    Collect, Consumer, MessageContext, Payload, RuntimeStream, Stream,
+    Collect, Consumer, MessageContext, Payload, Stream,
     operators::{
         FilterFunction, FlatMapFunction, MapFunction, filter::FilterStream, flatmap::FlatMapStream,
         map::MapStream, merge::MergeStream, split::SplitStream,

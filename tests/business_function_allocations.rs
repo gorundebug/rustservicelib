@@ -13,7 +13,7 @@ use servicelib::{
     MessageContext, Payload,
     operators::MapFunction,
     runtime::{
-        common::{Consumer, RuntimeStream},
+        common::Consumer,
         config::{Config, MapStreamConfig, RuntimeConfig, RuntimeStreamConfig, StreamConfig},
         environment::RuntimeEnvironment,
         stream::Stream,

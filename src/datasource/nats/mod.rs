@@ -105,7 +105,8 @@ impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,
 #[async_trait]
 impl<H:Send+'static,T:Send+Sync+'static,R:Send+Sync+'static,E:Send+Sync+'static,F:EndpointHandler<H,T,R,E>+'static> Endpoint for NatsEndpoint<H,T,R,E,F>{
     async fn start(self:Arc<Self>,config:NatsDataConnectorConfig,context:MessageContext)->RuntimeResult<()>{
-        let mut running=self.running.lock().await;if running.is_some(){return Err(RuntimeError::ResourceAlreadyStarted(self.config.name.clone()));}if !self.config.enabled{return Ok(());}
+        let mut running=self.running.lock().await;if running.is_some(){return Err(RuntimeError::ResourceAlreadyStarted(self.config.name.clone()));}
+        if !self.config.enabled{return Ok(());}
         let (sender,mut errors)=mpsc::channel(CAPACITY);let connection=Connection::connect(&config,&context,sender).await?;
         let mut messages:Pin<Box<dyn futures::Stream<Item=RuntimeResult<ConsumerMessage>>+Send>>=bounded(&context,config.operation_timeout(),async {
             if config.jetstream(){let consumer=connection.consumer(&self.config).await?;let stream=consumer.stream().max_messages_per_batch(1).max_bytes_per_batch(MAX_MESSAGE_BYTES).messages().await.map_err(transport)?;

@@ -40,7 +40,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let environment = RuntimeEnvironment::default();
     environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
         CallSemantics::FunctionCall, [config.clone()], [], [], [], [], [],
-    )?));
+    )?))?;
     let component = Arc::new(HeldComponent::default());
     let sink = Arc::new(Sink(AtomicUsize::new(0)));
     let mut app = ServiceApp::new(environment, config)?;

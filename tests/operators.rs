@@ -12,7 +12,7 @@ use servicelib::{
         ProcessFunction, downcast_join_values,
     },
     runtime::{
-        common::{Consumer, RuntimeStream},
+        common::Consumer,
         config::{
             CallSemantics, Config, InputStreamConfig, JoinStreamConfig, JoinType, LinkConfig,
             MapStreamConfig, MultiJoinStreamConfig, RuntimeConfig, RuntimeStreamConfig,

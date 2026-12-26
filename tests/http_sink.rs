@@ -12,7 +12,6 @@ use servicelib::{
         StreamContext, make_endpoint_consumer,
     },
     runtime::{
-        common::RuntimeStream,
         config::{
             CallSemantics, HttpDataConnectorConfig, HttpEndpointConfig, RuntimeConfig,
             SinkStreamConfig, StreamConfig,

@@ -14,7 +14,7 @@ use servicelib::{
     operators::ProcessFunction,
     runtime::{
         collector::Collect,
-        common::{Consumer, RuntimeStream},
+        common::Consumer,
         config::{
             CallSemantics, LinkConfig, MapStreamConfig, ProcessStreamConfig, RuntimeConfig,
             RuntimeStreamConfig, StreamConfig,

@@ -7,7 +7,7 @@ use servicelib::{
     operators::{InputStream, MapFunction, map::MapStream},
     runtime::{
         collector::Collect,
-        common::{Consumer, RuntimeStream},
+        common::Consumer,
         config::{
             CallSemantics, InputStreamConfig, MapStreamConfig, RuntimeConfig, RuntimeStreamConfig,
             StreamConfig,

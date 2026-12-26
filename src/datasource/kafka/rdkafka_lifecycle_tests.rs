@@ -112,8 +112,7 @@ async fn concurrent_stop_respects_its_context_and_dropped_start_remains_owned() 
     let mut endpoint = EndpointProbe::new(1);
     Arc::get_mut(&mut endpoint).unwrap().start_gate = Some(Arc::new(Semaphore::new(0)));
     let source = datasource(&[endpoint.clone()]);
-    let starting = source.start(owner());
-    tokio::pin!(starting);
+    let mut starting = source.start(owner());
     tokio::select! {
         result = &mut starting => panic!("startup unexpectedly finished: {result:?}"),
         () = endpoint.entered.notified() => {}
@@ -122,7 +121,6 @@ async fn concurrent_stop_respects_its_context_and_dropped_start_remains_owned() 
     cancelled.cancel();
     assert!(matches!(source.stop(cancelled).await, Err(RuntimeError::ContextCancelled)));
     assert_eq!(endpoint.stops.load(Ordering::SeqCst), 0);
-    // Drop the actual pinned startup future, not merely its Pin reference.
     drop(starting);
     // Scope-based cancellation is covered separately below; release this start.
     endpoint.start_gate.as_ref().unwrap().add_permits(1);

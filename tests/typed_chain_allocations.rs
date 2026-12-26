@@ -15,7 +15,7 @@ use servicelib::{
     },
     runtime::{
         collector::Collect,
-        common::{Consumer, RuntimeStream},
+        common::Consumer,
         config::{
             CallSemantics, FlatMapIterableStreamConfig, KeyByStreamConfig, MapStreamConfig,
             RuntimeConfig, RuntimeStreamConfig, StreamConfig,

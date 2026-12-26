@@ -31,6 +31,7 @@ where
     R: Clone + Send + Sync + 'static,
     O: Send + Sync + 'static,
 {
+    #[allow(clippy::too_many_arguments)]
     fn join(
         &self,
         context: MessageContext,

@@ -80,7 +80,7 @@ fn main() {
                 [],
             )
             .unwrap(),
-        ));
+        )).unwrap();
         let mut app = ServiceApp::new(environment, service).unwrap();
         app.add_component(Arc::new(BlockingStop {
             started: started.clone(),

@@ -745,10 +745,10 @@ impl RuntimeEnvironment {
     }
 
     pub fn call_semantics(&self, from: i32, to: i32) -> CallSemantics {
-        if let Some(link) = self.runtime_config().link(from, to) {
-            if link.call_semantics != CallSemantics::Inherited {
-                return link.call_semantics.clone();
-            }
+        if let Some(link) = self.runtime_config().link(from, to)
+            && link.call_semantics != CallSemantics::Inherited
+        {
+            return link.call_semantics.clone();
         }
         self.service_id
             .and_then(|id| self.runtime_config().service_by_id(id))

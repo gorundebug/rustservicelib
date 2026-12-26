@@ -83,7 +83,7 @@ async fn probe(brokers: &str, suffix: &str, mode: &str) -> ProbeResult {
     environment.publish_runtime_config(Arc::new(RuntimeConfig::from_parts(
         CallSemantics::FunctionCall, [], [input_config.clone().into()], [],
         [connector_config.into()], [endpoint_config.into()], [],
-    )?));
+    )?))?;
     let input = InputStream::<u32, u32, String>::new(&input_config, environment);
     let source = RdkafkaKafkaDataSource::from_input(&input)?;
     let observed = Arc::new(Observations::default());

@@ -3,7 +3,7 @@ set -euo pipefail
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 source "$root/scripts/dependency-proxy-env.sh"
-"$root/scripts/check_api.sh"
+"$root/scripts/api-docker.sh" check_api.sh
 docker build \
     --add-host "host.docker.internal:host-gateway" \
     --build-arg "DEPENDENCY_DOCKER_REGISTRY=${DEPENDENCY_DOCKER_REGISTRY:-docker.io}" \

@@ -301,8 +301,10 @@ impl AerospikePayload {
 impl JoinPayload for AerospikePayload {
     async fn start(&self) -> RuntimeResult<()> {
         let mut guard = self.client.write().await;
-        let mut policy = aerospike::ClientPolicy::default();
-        policy.timeout = self.timeout_ms;
+        let mut policy = aerospike::ClientPolicy {
+            timeout: self.timeout_ms,
+            ..Default::default()
+        };
         if !self.user.is_empty() {
             policy.set_auth_mode(aerospike::policy::AuthMode::Internal(
                 self.user.clone(),
@@ -338,10 +340,10 @@ impl JoinPayload for AerospikePayload {
     }
 
     async fn stop(&self) {
-        if let Some(client) = self.client.write().await.take() {
-            if let Err(error) = client.close().await {
-                ::tracing::error!(%error, "Aerospike Join stop failed");
-            }
+        if let Some(client) = self.client.write().await.take()
+            && let Err(error) = client.close().await
+        {
+            ::tracing::error!(%error, "Aerospike Join stop failed");
         }
     }
 

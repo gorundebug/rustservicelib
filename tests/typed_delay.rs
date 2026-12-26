@@ -13,7 +13,7 @@ use servicelib::{
     operators::delay::{DelayFunction, DelayStream},
     runtime::{
         collector::Collect,
-        common::{Consumer, RuntimeStream},
+        common::Consumer,
         config::{
             CallSemantics, DelayStreamConfig, MapStreamConfig, RuntimeConfig, RuntimeStreamConfig,
             StreamConfig,

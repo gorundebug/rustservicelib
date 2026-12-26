@@ -23,15 +23,19 @@ impl PropertyValue {
     pub fn bool(&self) -> Result<bool, PropertyError> { self.value.as_bool().ok_or_else(||self.error("boolean")) }
     pub fn int64(&self) -> Result<i64, PropertyError> {
         if let Some(value) = self.value.as_i64() { return Ok(value); }
-        if let Some(value) = self.value.as_f64() {
-            if value.is_finite() && value.fract() == 0. && value >= -(2_f64.powi(63)) && value < 2_f64.powi(63) { return Ok(value as i64); }
+        if let Some(value) = self.value.as_f64()
+            && value.is_finite() && value.fract() == 0. && value >= -(2_f64.powi(63)) && value < 2_f64.powi(63)
+        {
+            return Ok(value as i64);
         }
         Err(self.error("int64 without overflow"))
     }
     pub fn uint64(&self) -> Result<u64, PropertyError> {
         if let Some(value) = self.value.as_u64() { return Ok(value); }
-        if let Some(value) = self.value.as_f64() {
-            if value.is_finite() && value.fract() == 0. && value >= 0. && value < 2_f64.powi(64) { return Ok(value as u64); }
+        if let Some(value) = self.value.as_f64()
+            && value.is_finite() && value.fract() == 0. && value >= 0. && value < 2_f64.powi(64)
+        {
+            return Ok(value as u64);
         }
         Err(self.error("uint64 without overflow"))
     }

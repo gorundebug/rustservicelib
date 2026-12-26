@@ -1,5 +1,10 @@
 ARG DEPENDENCY_DOCKER_REGISTRY=docker.io
-FROM ${DEPENDENCY_DOCKER_REGISTRY}/library/rust:1.98.1-bookworm AS toolchain
+FROM ${DEPENDENCY_DOCKER_REGISTRY}/library/rust:1.98.1-bookworm AS fmt
+RUN rustup component add rustfmt
+WORKDIR /workspace
+CMD ["cargo", "fmt", "--all"]
+
+FROM ${DEPENDENCY_DOCKER_REGISTRY}/library/rust:1.98.1-bookworm AS toolchain-base
 
 ARG DEPENDENCY_APT_DEBIAN_URL=
 ARG DEPENDENCY_APT_DEBIAN_SECURITY_URL=
@@ -12,6 +17,10 @@ RUN apt-get update \
     && apt-get install --yes --no-install-recommends cmake python3 python3-yaml clang libclang-dev \
     && rm -rf /var/lib/apt/lists/*
 
+FROM toolchain-base AS api
+WORKDIR /workspace/rustservicelib
+
+FROM toolchain-base AS toolchain
 WORKDIR /workspace
 
 ARG CARGO_REGISTRIES_CRATES_IO_INDEX=sparse+https://index.crates.io/
@@ -47,4 +56,4 @@ FROM source AS lint
 RUN rustup component add clippy
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/workspace/target \
-    cargo clippy --locked --all-targets -- -D warnings -A clippy::type-complexity
+    cargo clippy --keep-going --locked --all-targets -- -D warnings -A clippy::type-complexity

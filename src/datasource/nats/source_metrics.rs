@@ -33,8 +33,10 @@ impl SourceMetrics {
     fn record(&self, delivered: impl FnOnce() -> Option<i64>) {
         let Some(received) = &self.received else { return };
         received.inc();
-        if let Some(redelivered) = &self.redelivered {
-            if delivered().is_some_and(|count| count > 1) { redelivered.inc(); }
+        if let Some(redelivered) = &self.redelivered
+            && delivered().is_some_and(|count| count > 1)
+        {
+            redelivered.inc();
         }
     }
 }

@@ -121,7 +121,10 @@ impl SubStreamCalls {
         if failures.is_empty()
             && let Some(cycle) = find_cycle(&state.calls, &streams)
         {
-            failures.push(format!("SubStream calls form a cycle: {}", cycle.join(" -> ")));
+            failures.push(format!(
+                "SubStream calls form a cycle: {}",
+                cycle.join(" -> ")
+            ));
         }
         if failures.is_empty() {
             return Ok(());
@@ -218,8 +221,11 @@ impl<'a> Search<'a> {
 mod tests {
     use super::*;
     use crate::runtime::{
-        config::{CallSemantics, RuntimeConfig, StreamConfig},
-        environment::{RuntimeEnvironment, ServiceEnvironment},
+        config::{
+            CallSemantics, HttpDataConnectorConfig, HttpEndpointConfig, InputStreamConfig,
+            RuntimeConfig, StreamConfig,
+        },
+        environment::RuntimeEnvironment,
     };
 
     struct Entry(SubStreamConfig);
@@ -251,7 +257,11 @@ mod tests {
 
     fn graph() -> RuntimeEnvironment {
         let configs: Vec<RuntimeStreamConfig> = vec![
-            stream(1, "Orders", 0).into(),
+            InputStreamConfig {
+                stream: stream(1, "Orders", 0),
+                endpoint_id: 40,
+            }
+            .into(),
             stream(DECIDE.0, DECIDE.1, 1).into(),
             entry(SEARCH.0, SEARCH.1, 4).into(),
             stream(SEARCH_STEP.0, SEARCH_STEP.1, 3).into(),
@@ -259,11 +269,25 @@ mod tests {
             stream(PRICE_STEP.0, PRICE_STEP.1, 5).into(),
             stream(RECOVER.0, RECOVER.1, -4).into(),
         ];
+        let connector: HttpDataConnectorConfig = serde_yaml::from_str(
+            "{id: 41, name: API, host: '', port: 80, address: '', use_dedicated_listener: false}",
+        )
+        .unwrap();
+        let endpoint: HttpEndpointConfig = serde_yaml::from_str(
+            "{id: 40, name: Create Order, id_data_connector: 41, http_method_type: POST, path: /orders}",
+        )
+        .unwrap();
         let environment = RuntimeEnvironment::default();
         environment
             .publish_runtime_config(Arc::new(
                 RuntimeConfig::from_parts(
-                    CallSemantics::default(), [], configs, [], [], [], [],
+                    CallSemantics::default(),
+                    [],
+                    configs,
+                    [],
+                    [connector.into()],
+                    [endpoint.into()],
+                    [],
                 )
                 .expect("valid fixture"),
             ))
@@ -296,29 +320,58 @@ mod tests {
             .map(|call| (call.caller_id, call.entry_id))
             .collect::<Vec<_>>();
         assert_eq!(calls, [(2, 3), (4, 5), (1, 3)]);
-        assert!(
-            crate::runtime::statusweb::graph_yaml(&environment)
-                .unwrap()
-                .contains("substream_calls:\n- caller: 2\n  entry: 3\n")
-        );
+        let graph: serde_yaml::Value =
+            serde_yaml::from_str(&crate::runtime::statusweb::graph_yaml(&environment).unwrap())
+                .unwrap();
+        let calls = |section: &str| {
+            let mut result = Vec::new();
+            for item in graph[section].as_sequence().unwrap() {
+                let serde_yaml::Value::Tagged(tagged) = item else {
+                    panic!("{item:?} has no type tag");
+                };
+                if let Some(ids) = tagged.value.get("idCalls") {
+                    let ids: Vec<i32> = serde_yaml::from_value(ids.clone()).unwrap();
+                    result.push((tagged.value["id"].as_i64().unwrap(), ids));
+                }
+            }
+            result.sort();
+            result
+        };
+        assert_eq!(calls("streams"), [(2, vec![3]), (4, vec![5])]);
+        assert_eq!(calls("endpoints"), [(40, vec![3])]);
     }
 
     #[test]
     fn mistakes_stop_the_startup() {
         for (calls, message) in [
             (vec![(DECIDE, SEARCH), (DECIDE, SEARCH)], "twice"),
-            (vec![(DECIDE, SEARCH_STEP)], "\"Search Step\", which is not a SubStream"),
-            (vec![(DECIDE, (90, "Other"))], "\"Other\", which is not a SubStream"),
-            (vec![((91, "Ghost"), SEARCH)], "\"Ghost\" that calls SubStream \"Search\" is not in the graph"),
+            (
+                vec![(DECIDE, SEARCH_STEP)],
+                "\"Search Step\", which is not a SubStream",
+            ),
+            (
+                vec![(DECIDE, (90, "Other"))],
+                "\"Other\", which is not a SubStream",
+            ),
+            (
+                vec![((91, "Ghost"), SEARCH)],
+                "\"Ghost\" that calls SubStream \"Search\" is not in the graph",
+            ),
             (vec![(SEARCH_STEP, SEARCH)], "cycle: Search -> Search"),
-            (vec![(SEARCH_STEP, PRICE), (PRICE_STEP, SEARCH)], "cycle: Price -> Search -> Price"),
+            (
+                vec![(SEARCH_STEP, PRICE), (PRICE_STEP, SEARCH)],
+                "cycle: Price -> Search -> Price",
+            ),
             (vec![(RECOVER, SEARCH)], "cycle: Search -> Search"),
         ] {
             let environment = graph();
             for (caller, target) in calls {
                 call(&environment, caller, target);
             }
-            let error = environment.finish_substream_calls().unwrap_err().to_string();
+            let error = environment
+                .finish_substream_calls()
+                .unwrap_err()
+                .to_string();
             assert!(error.contains(message), "{error}");
         }
     }
@@ -327,7 +380,10 @@ mod tests {
     fn service_environment_has_no_calling_stream() {
         let environment = graph();
         environment.register_substream_call(&Entry(entry(SEARCH.0, SEARCH.1, 0)));
-        let error = environment.finish_substream_calls().unwrap_err().to_string();
+        let error = environment
+            .finish_substream_calls()
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("function maker"), "{error}");
     }
 

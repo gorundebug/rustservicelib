@@ -30,7 +30,7 @@ use crate::{
 };
 
 enum LocalSchedule {
-    Calendar(Cron),
+    Calendar(Box<Cron>),
     Interval(i64),
 }
 
@@ -38,7 +38,7 @@ impl LocalSchedule {
     fn parse(expression: &str) -> RuntimeResult<Self> {
         if !expression.starts_with("@every") {
             return Cron::from_str(expression)
-                .map(Self::Calendar)
+                .map(|schedule| Self::Calendar(Box::new(schedule)))
                 .map_err(|error| RuntimeError::InvalidConfiguration(error.to_string()));
         }
         let invalid = || RuntimeError::InvalidConfiguration(

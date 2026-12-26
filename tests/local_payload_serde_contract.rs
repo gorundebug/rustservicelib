@@ -13,7 +13,7 @@ use servicelib::{
     MessageContext, Payload,
     operators::{DelayFunction, FilterFunction},
     runtime::{
-        common::{Consumer, RuntimeStream},
+        common::Consumer,
         config::{
             CallSemantics, DelayStreamConfig, FilterStreamConfig, LinkConfig, MapStreamConfig,
             MergeStreamConfig, PoolConfig, RuntimeConfig, RuntimeStreamConfig, SplitStreamConfig,

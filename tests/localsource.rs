@@ -14,7 +14,7 @@ use servicelib::{
     },
     operators::{InputStream, MapFunction},
     runtime::{
-        common::{Consumer, RuntimeStream},
+        common::Consumer,
         config::{
             CallSemantics, CustomDataConnectorConfig, CustomEndpointConfig, InputStreamConfig,
             RuntimeConfig, StreamConfig,
