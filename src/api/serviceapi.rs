@@ -1509,6 +1509,8 @@ pub struct Stream {
     pub x_pos: f64,
     #[serde(rename = "yPos")]
     pub y_pos: f64,
+    #[serde(rename = "idCalls", skip_serializing_if = "Option::is_none")]
+    pub id_calls: Option<Vec<i64>>,
     #[serde(rename = "functionName", skip_serializing_if = "Option::is_none")]
     pub function_name: Option<String>,
     #[serde(rename = "functionPackage", skip_serializing_if = "Option::is_none")]
@@ -1669,6 +1671,8 @@ pub struct Endpoint {
     pub http_method_type: Option<HTTPMethodType>,
     #[serde(rename = "path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    #[serde(rename = "idCalls", skip_serializing_if = "Option::is_none")]
+    pub id_calls: Option<Vec<i64>>,
     #[serde(rename = "functionName")]
     pub function_name: String,
     #[serde(rename = "functionPackage", skip_serializing_if = "Option::is_none")]

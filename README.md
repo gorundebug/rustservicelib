@@ -140,6 +140,27 @@ async fn call_lookup(
 }
 ```
 
+In the maker, declare the call next to the place that passes the handle to the
+function. Use the environment that the maker received; it already knows the
+calling stream, also for the maker of an endpoint function:
+
+```rust,ignore
+let lookup = makers.substreams.get_lookup_substream();
+makers.find_offers = Arc::new(move |context, config, environment| {
+    let lookup = Arc::clone(&lookup);
+    Box::pin(async move {
+        environment.register_substream_call(&*lookup);
+        FindOffers::make(context, config, environment, FindOffersDependencies { lookup })
+    })
+});
+```
+
+The service does not start when a call is registered on the service environment,
+twice, for a SubStream outside the graph, or as part of a cycle. Registration
+after the graph was built panics. The status graph lists the registered calls in
+`substream_calls`. An unregistered call still works; it is only missing from
+these checks.
+
 Concurrent and nested invocations have separate collectors even when they share
 a stream ID. A collector receives the original caller context; callbacks for one
 invocation are serialized. Completion drops subsequent results, but does not

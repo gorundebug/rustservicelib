@@ -23,6 +23,8 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
+use crate::runtime::substream_calls::SubStreamEntry;
+
 pub const STREAM_ID_HEADER: &str = "x-stream-id";
 pub const TRACE_SAMPLING_HEADER: &str = "x-trace";
 
@@ -1118,6 +1120,24 @@ where
         value: T,
         collector: Arc<dyn SubStreamCollector<R>>,
     ) -> crate::runtime::environment::RuntimeResult<()>;
+}
+
+/// A callable SubStream that knows its configuration. The accessors of a
+/// generated service return it before the graph is built. Business functions
+/// need only [CallableSubStream].
+pub trait SubStreamHandle<T, R>: CallableSubStream<T, R> + SubStreamEntry
+where
+    T: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+{
+}
+
+impl<T, R, H> SubStreamHandle<T, R> for H
+where
+    T: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    H: CallableSubStream<T, R> + SubStreamEntry,
+{
 }
 
 /// Topology-preserving consumer for a node disabled by its custom properties.

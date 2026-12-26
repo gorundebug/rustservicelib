@@ -15,7 +15,9 @@ pub mod transformation;
 
 pub use operators::SubStream;
 pub use runtime::collector::{Collect, Collector};
-pub use runtime::common::{CallableSubStream, SubStreamCollector, SubStreamCollectorFunc};
+pub use runtime::common::{
+    CallableSubStream, SubStreamCollector, SubStreamCollectorFunc, SubStreamHandle,
+};
 pub use runtime::common::{Consumer, MessageContext, Payload, RuntimeStream};
 pub use runtime::config::{
     CallSemantics, InputStreamConfig, JoinStreamConfig, LinkConfig, MultiJoinStreamConfig,
@@ -25,3 +27,4 @@ pub use runtime::schedule::{
     ScheduleBackend, ScheduleEndpointFunction, ScheduleTrigger, normalize_temporal_priority,
 };
 pub use runtime::stream::Stream;
+pub use runtime::substream_calls::SubStreamEntry;

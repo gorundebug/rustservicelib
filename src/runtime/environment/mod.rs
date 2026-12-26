@@ -55,6 +55,7 @@ use crate::runtime::{
     pool::{DelayPool, PriorityTaskPool, TaskPool},
     serde::{SerdeProvider, SerdeRegistry, StreamSerde, StubSerde, make_stream_serde},
     store::Storage,
+    substream_calls::{CallingStream, SubStreamCall, SubStreamCalls, SubStreamEntry},
 };
 
 #[derive(Debug, Error)]
@@ -118,6 +119,12 @@ pub trait ServiceEnvironment: Send + Sync {
     /// }));
     /// ```
     fn register_config_listener(&self, listener: Arc<dyn ConfigListener>);
+    /// Declare that the function built by this maker calls a SubStream. Use the
+    /// environment that the maker received: it knows the calling stream. Pass
+    /// the value returned by the service accessor, next to the place that puts
+    /// it into the dependencies of the function. The graph is validated when it
+    /// is complete; a mistake stops the startup.
+    fn register_substream_call(&self, entry: &dyn SubStreamEntry);
     fn metrics(&self) -> &Metrics;
     fn logs_engine(&self) -> &Arc<dyn LogsEngine>;
     fn tracing_engine(&self) -> &Arc<dyn TracingEngine>;
@@ -196,6 +203,8 @@ struct ConfigListenerState {
 pub struct RuntimeEnvironment {
     config_listeners: Arc<ConfigListeners>,
     config_listener_owner: Option<ConfigListenerOwner>,
+    calling_stream: Option<CallingStream>,
+    substream_calls: Arc<SubStreamCalls>,
     serdes: Arc<SerdeRegistry>,
     service_id: Option<i32>,
     runtime_config: Arc<ArcSwap<RuntimeConfig>>,
@@ -222,6 +231,8 @@ impl Default for RuntimeEnvironment {
         Self {
             config_listeners: Arc::new(ConfigListeners::default()),
             config_listener_owner: None,
+            calling_stream: None,
+            substream_calls: Arc::default(),
             service_id: None,
             serdes: Arc::new(SerdeRegistry::default()),
             runtime_config: Arc::new(ArcSwap::from_pointee(RuntimeConfig::default())),
@@ -477,7 +488,38 @@ impl RuntimeEnvironment {
             id,
             name: name.into(),
         });
+        if kind == "stream" {
+            scoped = scoped.with_calling_stream(id, name);
+        }
         scoped
+    }
+
+    /// The stream that the maker of an endpoint function serves. Listeners
+    /// belong to the endpoint, SubStream calls to the stream: several streams
+    /// can share an endpoint.
+    pub fn with_calling_stream(mut self, id: i32, name: &str) -> Self {
+        self.calling_stream = Some(CallingStream {
+            id,
+            name: name.to_owned(),
+        });
+        self
+    }
+
+    /// See [ServiceEnvironment::register_substream_call].
+    pub fn register_substream_call(&self, entry: &dyn SubStreamEntry) {
+        self.substream_calls
+            .register(self.calling_stream.as_ref(), entry);
+    }
+
+    pub fn substream_calls(&self) -> Vec<SubStreamCall> {
+        self.substream_calls.list()
+    }
+
+    /// Validates the registered calls. Generated code calls it once, when the
+    /// graph is complete.
+    pub fn finish_substream_calls(&self) -> RuntimeResult<()> {
+        self.substream_calls
+            .finish(&self.runtime_config().streams(), &self.runtime_stream_ids())
     }
 
     pub fn publish_runtime_config(&self, config: Arc<RuntimeConfig>) -> RuntimeResult<()> {
@@ -862,6 +904,9 @@ mod config_listener_tests;
 impl ServiceEnvironment for RuntimeEnvironment {
     fn register_config_listener(&self, listener: Arc<dyn ConfigListener>) {
         RuntimeEnvironment::register_config_listener(self, listener);
+    }
+    fn register_substream_call(&self, entry: &dyn SubStreamEntry) {
+        RuntimeEnvironment::register_substream_call(self, entry);
     }
     fn metrics(&self) -> &Metrics {
         RuntimeEnvironment::metrics(self)

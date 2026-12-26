@@ -12,6 +12,7 @@ pub mod serviceapp;
 pub mod statusweb;
 pub mod store;
 pub mod stream;
+pub mod substream_calls;
 pub mod telemetry;
 pub mod testlog;
 pub mod testmetrics;

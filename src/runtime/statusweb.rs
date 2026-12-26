@@ -178,6 +178,14 @@ pub fn graph_yaml(environment: &RuntimeEnvironment) -> Result<String, serde_yaml
         data_connectors: Vec<crate::runtime::config::RuntimeDataConnectorConfig>,
         endpoints: Vec<crate::runtime::config::RuntimeEndpointConfig>,
         pools: Vec<crate::runtime::config::PoolConfig>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        substream_calls: Vec<Call>,
+    }
+    // Calls registered by function makers, as IDs of the streams.
+    #[derive(Serialize)]
+    struct Call {
+        caller: i32,
+        entry: i32,
     }
     serde_yaml::to_string(&Graph {
         services: runtime
@@ -209,6 +217,14 @@ pub fn graph_yaml(environment: &RuntimeEnvironment) -> Result<String, serde_yaml
             .pools()
             .iter()
             .map(|value| (**value).clone())
+            .collect(),
+        substream_calls: environment
+            .substream_calls()
+            .into_iter()
+            .map(|call| Call {
+                caller: call.caller_id,
+                entry: call.entry_id,
+            })
             .collect(),
     })
 }
