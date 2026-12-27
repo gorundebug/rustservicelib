@@ -169,6 +169,9 @@ impl RuntimeConfig {
             if let RuntimeEndpointConfig::S3Query(config) = &endpoint {
                 config.validate()?;
             }
+            if let RuntimeEndpointConfig::Query(config) = &endpoint {
+                config.validate()?;
+            }
             let id = endpoint.id();
             let name = endpoint.name().to_owned();
             if runtime.endpoints_by_id.contains_key(&id) {

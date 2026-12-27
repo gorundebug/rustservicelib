@@ -2,12 +2,17 @@
 use async_trait::async_trait;
 use futures::TryStreamExt;
 use sqlx::{
-    PgPool,
+    PgConnection, PgPool,
     postgres::{PgArguments, PgQueryResult, PgRow},
 };
 
 use super::{HandlerError, HandlerResult, Operation, StreamContext};
 use crate::runtime::common::{MessageContext, Payload};
+
+mod transaction;
+pub use transaction::{
+    TransactionOptions, make_execute_statement, make_rows_statement, make_transaction_endpoint,
+};
 
 /// SQL and values remain separate. Build arguments with sqlx::Arguments::add.
 /// The SQL may come from include_str! or application query construction.
@@ -115,6 +120,9 @@ where
         value: Payload<T>,
         handler: &H,
     ) -> HandlerResult {
+        if let Some(scope) = transaction::joined(sc, &self.pool) {
+            return transaction::rows(&scope, context, sc, state, value, handler).await;
+        }
         let context = operation_context(context, self.operation_timeout);
         let query = handler
             .build_query(context.clone(), sc, state, value)
@@ -124,23 +132,7 @@ where
             _ = context.cancelled() => return Err(cancelled()),
             result = self.pool.acquire() => result?,
         };
-        let result: HandlerResult = async {
-            let mut rows = sqlx::query_with(&query.sql, query.arguments).fetch(&mut *connection);
-            loop {
-                let row = tokio::select! {
-                    biased;
-                    _ = context.cancelled() => return Err(cancelled()),
-                    result = rows.try_next() => result?,
-                };
-                let Some(row) = row else {
-                    break;
-                };
-                // Do not drop an application mapper halfway through its work.
-                handler.handle_row(context.clone(), sc, state, row).await?;
-            }
-            Ok(())
-        }
-        .await;
+        let result = fetch_rows(&mut connection, &context, sc, state, query, handler).await;
         // Dropping an unfinished SQLx stream must never return a busy protocol
         // connection to the pool. Detach and drop closes its transport instead.
         if result.is_err() {
@@ -150,6 +142,73 @@ where
         }
         result
     }
+}
+
+async fn fetch_rows<HandlerState, T, R, E, H>(
+    connection: &mut PgConnection,
+    context: &MessageContext,
+    sc: &StreamContext<'_, R, E>,
+    state: &mut HandlerState,
+    query: Query,
+    handler: &H,
+) -> HandlerResult
+where
+    HandlerState: Send + 'static,
+    T: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    E: Send + Sync + 'static,
+    H: RowsHandler<HandlerState, T, R, E>,
+{
+    let mut rows = sqlx::query_with(&query.sql, query.arguments).fetch(connection);
+    loop {
+        let row = tokio::select! {
+            biased;
+            _ = context.cancelled() => return Err(cancelled()),
+            result = rows.try_next() => result?,
+        };
+        let Some(row) = row else {
+            return Ok(());
+        };
+        // Do not drop an application mapper halfway through its work.
+        handler.handle_row(context.clone(), sc, state, row).await?;
+    }
+}
+
+async fn execute_query(
+    connection: &mut PgConnection,
+    context: &MessageContext,
+    query: Query,
+) -> Result<PgQueryResult, HandlerError> {
+    tokio::select! {
+        biased;
+        _ = context.cancelled() => Err(cancelled()),
+        result = sqlx::query_with(&query.sql, query.arguments).execute(connection) => result.map_err(Into::into),
+    }
+}
+
+async fn handle_execute<HandlerState, T, R, E, H>(
+    context: &MessageContext,
+    sc: &StreamContext<'_, R, E>,
+    state: &mut HandlerState,
+    result: PgQueryResult,
+    handler: &H,
+) -> HandlerResult
+where
+    HandlerState: Send + 'static,
+    T: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    E: Send + Sync + 'static,
+    H: ExecuteHandler<HandlerState, T, R, E>,
+{
+    handler
+        .handle_result(context.clone(), sc, state, result)
+        .await?;
+    // Mapping is cooperative: finish it before finalization, but do not report
+    // success if its invocation deadline has elapsed.
+    if context.is_cancelled() {
+        return Err(cancelled());
+    }
+    Ok(())
 }
 
 pub struct ExecuteOperation {
@@ -183,6 +242,9 @@ where
         value: Payload<T>,
         handler: &H,
     ) -> HandlerResult {
+        if let Some(scope) = transaction::joined(sc, &self.pool) {
+            return transaction::execute(&scope, context, sc, state, value, handler).await;
+        }
         let context = operation_context(context, self.operation_timeout);
         let query = handler
             .build_query(context.clone(), sc, state, value)
@@ -192,23 +254,10 @@ where
             _ = context.cancelled() => return Err(cancelled()),
             result = self.pool.acquire() => result?,
         };
-        let result: Result<PgQueryResult, HandlerError> = tokio::select! {
-            biased;
-            _ = context.cancelled() => Err(cancelled()),
-            result = sqlx::query_with(&query.sql, query.arguments).execute(&mut *connection) => result.map_err(Into::into),
-        };
-        match result {
+        match execute_query(&mut connection, &context, query).await {
             Ok(result) => {
                 drop(connection);
-                handler
-                    .handle_result(context.clone(), sc, state, result)
-                    .await?;
-                // Mapping is cooperative: finish it before finalization, but do
-                // not report success if its invocation deadline has elapsed.
-                if context.is_cancelled() {
-                    return Err(cancelled());
-                }
-                Ok(())
+                handle_execute(&context, sc, state, result, handler).await
             }
             Err(error) => {
                 // Unknown write outcomes are reported, never automatically retried.

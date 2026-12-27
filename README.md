@@ -364,6 +364,51 @@ service alive while using its handles. Do not invoke them before graph binding.
 Concurrent invocation state does not change shared Join keys or storage: use
 appropriate business/correlation keys when the body contains a shared Join.
 
+## Transaction
+
+A `TransactionStream<T, R>` is called like a SubStream, but its body runs inside
+a transaction of its endpoint. Every Statement below it, and every Query of the
+same connector, uses the connection of that transaction; the graph does not pass
+it around. The collector decides how the call ends:
+
+```rust
+use servicelib::{Payload, MessageContext, TransactionCollectorFunc, TransactionDecision};
+
+self.save
+    .consume(
+        context,
+        order,
+        Arc::new(TransactionCollectorFunc(|_caller: MessageContext, saved: Payload<Saved>| {
+            let failed = saved.failed;
+            async move {
+                if failed { TransactionDecision::Rollback } else { TransactionDecision::Commit }
+            }
+        })),
+    )
+    .await?;
+```
+
+The commit is executed after the collector and before `consume` returns, so
+reply to a client after `consume`. `Rollback` is a decision, not an error.
+`Continue` waits for the next result; if the context ends without a decision,
+the transaction is rolled back. Lead a failed Statement through its error output
+to the result, otherwise nothing decides.
+
+Always pass the context that a function received: it carries the transaction. A
+deadline for one call is the context returned by `begin_request`. Do not limit a
+call by dropping its future: that closes the connection, and `end_request` is not
+called. The driver cannot cancel a running statement, so after an interrupted one
+the server may keep its locks until that statement ends.
+
+Failures of the transaction itself are variants of `TransactionError` with the
+original error as the source. After `Conflict` the call can be repeated; after
+`OutcomeUnknown` check the data first. A conflict found by a Statement is the
+source of `Aborted`. The SDK repeats nothing by itself.
+
+A call inside another transaction of the same connector joins it.
+
+`make test-postgresql` checks all this on a disposable PostgreSQL.
+
 ## Endpoint lifecycle
 
 [Endpoint lifecycle](docs/endpoint-lifecycle.md) describes Begin rejection, successful completion, result callbacks,

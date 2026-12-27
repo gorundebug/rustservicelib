@@ -3,7 +3,7 @@ use std::sync::Arc;
 use super::error::ErrorStream;
 use crate::runtime::{
     common::{ConstructionCell, Consumer, MessageContext, Payload, RuntimeStream},
-    config::{QueryStreamConfig, RuntimeEndpointConfig},
+    config::{QueryStreamConfig, RuntimeEndpointConfig, StreamConfig},
     environment::{RuntimeEnvironment, RuntimeResult},
     stream::Stream,
 };
@@ -15,7 +15,8 @@ where
     E: Send + Sync + 'static,
 {
     result_stream: Stream<R>,
-    endpoint_id: i32,
+    /// None for a Statement, which runs on the connection of its transaction.
+    endpoint_id: Option<i32>,
     query_consumer: ConstructionCell<Arc<dyn crate::runtime::common::ErasedConsumer<T>>>,
     error_stream: Stream<E>,
 }
@@ -39,17 +40,31 @@ where
         config: &QueryStreamConfig,
         environment: RuntimeEnvironment,
     ) -> RuntimeResult<Arc<Self>> {
-        let result_stream = Stream::new(&config.stream, environment.clone());
-        let error_stream = ErrorStream::new(&config.stream, environment)
-            .stream()
-            .clone();
-        let query_stream = Arc::new(Self {
-            result_stream,
-            endpoint_id: config.endpoint_id,
+        Ok(Self::build(
+            &config.stream,
+            Some(config.endpoint_id),
+            environment,
+        ))
+    }
+
+    pub(crate) fn for_statement(
+        config: &StreamConfig,
+        environment: RuntimeEnvironment,
+    ) -> Arc<Self> {
+        Self::build(config, None, environment)
+    }
+
+    fn build(
+        config: &StreamConfig,
+        endpoint_id: Option<i32>,
+        environment: RuntimeEnvironment,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            result_stream: Stream::new(config, environment.clone()),
+            endpoint_id,
             query_consumer: ConstructionCell::empty(),
-            error_stream,
-        });
-        Ok(query_stream)
+            error_stream: ErrorStream::new(config, environment).stream().clone(),
+        })
     }
 }
 
@@ -64,7 +79,7 @@ where
     }
 
     pub fn endpoint_id(&self) -> i32 {
-        self.endpoint_id
+        self.endpoint_id.unwrap_or_default()
     }
 
     pub fn error_stream(&self) -> &Stream<E> {
@@ -91,16 +106,20 @@ where
     E: Send + Sync + 'static,
 {
     async fn consume(&self, context: MessageContext, payload: Payload<T>) {
-        if let Some(endpoint) = self
-            .runtime_environment()
-            .runtime_config()
-            .endpoint_by_id(self.endpoint_id)
-            && (matches!(endpoint.as_ref(), RuntimeEndpointConfig::Query(config) if !config.enabled)
-                || matches!(endpoint.as_ref(), RuntimeEndpointConfig::S3Query(config) if !config.enabled))
+        if let Some(endpoint) = self.endpoint_id.and_then(|id| {
+            self.runtime_environment()
+                .runtime_config()
+                .endpoint_by_id(id)
+        }) && (matches!(endpoint.as_ref(), RuntimeEndpointConfig::Query(config) if !config.enabled)
+            || matches!(endpoint.as_ref(), RuntimeEndpointConfig::S3Query(config) if !config.enabled))
         {
             return;
         }
-        let (context, span) = RuntimeStream::start_span(self, context, "stream.query");
+        let operation = match self.endpoint_id {
+            Some(_) => "stream.query",
+            None => "stream.statement",
+        };
+        let (context, span) = RuntimeStream::start_span(self, context, operation);
         if let Some(consumer) = self.query_consumer.get() {
             crate::runtime::common::instrument_if_present!(
                 consumer.consume(context, payload),

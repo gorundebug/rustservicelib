@@ -26,6 +26,7 @@ const MDI_MERGE: &str = "M8 17L12 13H15.2C15.6 14.2 16.7 15 18 15C19.7 15 21 13.
 const MDI_SPLIT: &str = "M14,4L16.29,6.29L13.41,9.17L14.83,10.59L17.71,7.71L20,10V4M10,4H4V10L6.29,7.71L11,12.41V20H13V11.59L7.71,6.29";
 const MDI_BRANCH: &str = "M6,2A3,3 0 0,1 9,5C9,6.28 8.19,7.38 7.06,7.81C7.15,8.27 7.39,8.83 8,9.63C9,10.92 11,12.83 12,14.17C13,12.83 15,10.92 16,9.63C16.61,8.83 16.85,8.27 16.94,7.81C15.81,7.38 15,6.28 15,5A3,3 0 0,1 18,2A3,3 0 0,1 21,5C21,6.32 20.14,7.45 18.95,7.85C18.87,8.37 18.64,9 18,9.83C17,11.17 15,13.08 14,14.38C13.39,15.17 13.15,15.73 13.06,16.19C14.19,16.62 15,17.72 15,19A3,3 0 0,1 12,22A3,3 0 0,1 9,19C9,17.72 9.81,16.62 10.94,16.19C10.85,15.73 10.61,15.17 10,14.38C9,13.08 7,11.17 6,9.83C5.36,9 5.13,8.37 5.05,7.85C3.86,7.45 3,6.32 3,5A3,3 0 0,1 6,2M6,4A1,1 0 0,0 5,5A1,1 0 0,0 6,6A1,1 0 0,0 7,5A1,1 0 0,0 6,4M18,4A1,1 0 0,0 17,5A1,1 0 0,0 18,6A1,1 0 0,0 19,5A1,1 0 0,0 18,4M12,18A1,1 0 0,0 11,19A1,1 0 0,0 12,20A1,1 0 0,0 13,19A1,1 0 0,0 12,18Z";
 const MDI_DATABASE_ARROW_LEFT: &str = "M4 7C4 4.79 7.58 3 12 3S20 4.79 20 7 16.42 11 12 11 4 9.21 4 7M19.72 13.05C19.9 12.71 20 12.36 20 12V9C20 11.21 16.42 13 12 13S4 11.21 4 9V12C4 14.21 7.58 16 12 16C12.65 16 13.28 15.96 13.88 15.89C14.93 14.16 16.83 13 19 13C19.24 13 19.5 13 19.72 13.05M13.1 17.96C12.74 18 12.37 18 12 18C7.58 18 4 16.21 4 14V17C4 19.21 7.58 21 12 21C12.46 21 12.9 21 13.33 20.94C13.12 20.33 13 19.68 13 19C13 18.64 13.04 18.3 13.1 17.96M18 18V16L15 19L18 22V20H22V18H18Z";
+const MDI_DATABASE_LOCK: &str = "M11,3C15.42,3 19,4.79 19,7C19,9.21 15.42,11 11,11C6.58,11 3,9.21 3,7C3,4.79 6.58,3 11,3M19,12.03C17.11,12.24 15.57,13.62 15.13,15.43C13.92,15.79 12.5,16 11,16C6.58,16 3,14.21 3,12V9C3,11.21 6.58,13 11,13C15.42,13 19,11.21 19,9V12.03M14,17.71V20.71C13.07,20.9 12.06,21 11,21C6.58,21 3,19.21 3,17V14C3,16.21 6.58,18 11,18C12.06,18 13.07,17.9 14,17.71M19.5,14A2.5,2.5 0 0,1 22,16.5V17A1,1 0 0,1 23,18V22A1,1 0 0,1 22,23H17A1,1 0 0,1 16,22V18A1,1 0 0,1 17,17V16.5A2.5,2.5 0 0,1 19.5,14M19.5,15A1.5,1.5 0 0,0 18,16.5V17H21V16.5A1.5,1.5 0 0,0 19.5,15Z";
 const MDI_SYNC: &str = "M12,18A6,6 0 0,1 6,12C6,11 6.25,10.03 6.7,9.2L5.24,7.74C4.46,8.97 4,10.43 4,12A8,8 0 0,0 12,20V23L16,19L12,15M12,4V1L8,5L12,9V6A6,6 0 0,1 18,12C18,13 17.75,13.97 17.3,14.8L18.76,16.26C19.54,15.03 20,13.57 20,12A8,8 0 0,0 12,4Z";
 const MDI_ALERT: &str = "M13,13H11V7H13M13,17H11V15H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z";
 const MDI_TIMER: &str = "M19.03 7.39L20.45 5.97C20 5.46 19.55 5 19.04 4.56L17.62 6C16.07 4.74 14.12 4 12 4C7.03 4 3 8.03 3 13S7.03 22 12 22C17 22 21 17.97 21 13C21 10.88 20.26 8.93 19.03 7.39M13 14H11V7H13V14M15 1H9V3H15V1Z";
@@ -409,6 +410,7 @@ fn status_icon(runtime: &RuntimeConfig, config: &RuntimeStreamConfig) -> &'stati
     match config.transformation_type() {
         TransformationType::Input => MDI_DATABASE_ARROW_RIGHT,
         TransformationType::SubStream => MDI_FUNCTION,
+        TransformationType::Transaction => MDI_DATABASE_LOCK,
         TransformationType::Map => MDI_ARROW_LEFT_RIGHT,
         TransformationType::Convert => MDI_ARROW_LEFT_RIGHT,
         TransformationType::Filter => MDI_FILTER,
@@ -419,7 +421,9 @@ fn status_icon(runtime: &RuntimeConfig, config: &RuntimeStreamConfig) -> &'stati
         TransformationType::Merge => MDI_MERGE,
         TransformationType::Split => MDI_SPLIT,
         TransformationType::Case => MDI_BRANCH,
-        TransformationType::Sink | TransformationType::Query => MDI_DATABASE_ARROW_LEFT,
+        TransformationType::Sink | TransformationType::Query | TransformationType::Statement => {
+            MDI_DATABASE_ARROW_LEFT
+        }
         TransformationType::CycleLink => MDI_SYNC,
         TransformationType::Error => MDI_ALERT,
         TransformationType::Delay => MDI_TIMER,
@@ -465,6 +469,8 @@ fn transformation_name(value: TransformationType) -> &'static str {
         TransformationType::Case => "CASE",
         TransformationType::Sink => "SINK",
         TransformationType::Query => "QUERY",
+        TransformationType::Transaction => "TRANSACTION",
+        TransformationType::Statement => "STATEMENT",
         TransformationType::CycleLink => "CYCLELINK",
         TransformationType::Error => "ERROR",
         TransformationType::Delay => "DELAY",

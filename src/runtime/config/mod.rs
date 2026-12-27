@@ -9,7 +9,8 @@ pub use crate::api::JoinType;
 mod query;
 pub use query::{
     PostgreSQLQueryOperation, PostgreSQLSQLxDataConnectorConfig, QueryEndpointConfig,
-    S3AWSDataConnectorConfig, S3QueryEndpointConfig, S3QueryOperation,
+    S3AWSDataConnectorConfig, S3QueryEndpointConfig, S3QueryOperation, StatementOperation,
+    TransactionIsolationLevel,
 };
 
 mod loader;
@@ -854,6 +855,35 @@ impl From<QueryStreamConfig> for StreamConfig {
     }
 }
 
+/// A callable entry whose body runs inside a transaction of its endpoint.
+/// The source is the producer of its result, as for a SubStream.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TransactionStreamConfig {
+    #[serde(flatten)]
+    pub stream: StreamConfig,
+    pub endpoint_id: i32,
+}
+
+impl From<TransactionStreamConfig> for StreamConfig {
+    fn from(config: TransactionStreamConfig) -> Self {
+        config.stream
+    }
+}
+
+/// One operation on the connection of the current transaction, without an endpoint.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StatementStreamConfig {
+    #[serde(flatten)]
+    pub stream: StreamConfig,
+    pub query_operation: StatementOperation,
+}
+
+impl From<StatementStreamConfig> for StreamConfig {
+    fn from(config: StatementStreamConfig) -> Self {
+        config.stream
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct JoinStreamConfig {
     pub stream: StreamConfig,
@@ -896,6 +926,8 @@ pub enum RuntimeStreamConfig {
     Delay(DelayStreamConfig),
     Sink(SinkStreamConfig),
     Query(QueryStreamConfig),
+    Transaction(TransactionStreamConfig),
+    Statement(StatementStreamConfig),
     Join(JoinStreamConfig),
     MultiJoin(MultiJoinStreamConfig),
 }
@@ -921,6 +953,8 @@ impl RuntimeStreamConfig {
             Self::Delay(config) => &config.stream,
             Self::Sink(config) => &config.stream,
             Self::Query(config) => &config.stream,
+            Self::Transaction(config) => &config.stream,
+            Self::Statement(config) => &config.stream,
             Self::Join(config) => &config.stream,
             Self::MultiJoin(config) => &config.stream,
         }
@@ -954,6 +988,8 @@ impl RuntimeStreamConfig {
             Self::Delay(_) => api::TransformationType::Delay,
             Self::Sink(_) => api::TransformationType::Sink,
             Self::Query(_) => api::TransformationType::Query,
+            Self::Transaction(_) => api::TransformationType::Transaction,
+            Self::Statement(_) => api::TransformationType::Statement,
             Self::Join(_) => api::TransformationType::Join,
             Self::MultiJoin(_) => api::TransformationType::MultiJoin,
         }
@@ -964,6 +1000,7 @@ impl RuntimeStreamConfig {
             Self::Input(config) => Some(config.endpoint_id),
             Self::Sink(config) => Some(config.endpoint_id),
             Self::Query(config) => Some(config.endpoint_id),
+            Self::Transaction(config) => Some(config.endpoint_id),
             _ => None,
         }
     }
@@ -996,6 +1033,8 @@ runtime_stream_from!(Process, ProcessStreamConfig);
 runtime_stream_from!(Delay, DelayStreamConfig);
 runtime_stream_from!(Sink, SinkStreamConfig);
 runtime_stream_from!(Query, QueryStreamConfig);
+runtime_stream_from!(Transaction, TransactionStreamConfig);
+runtime_stream_from!(Statement, StatementStreamConfig);
 runtime_stream_from!(Join, JoinStreamConfig);
 runtime_stream_from!(MultiJoin, MultiJoinStreamConfig);
 

@@ -52,6 +52,15 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/workspace/target \
     cargo test --locked --all-targets
 
+# The image keeps the test binaries: a build cannot reach a database.
+FROM source AS test-postgresql
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/workspace/target \
+    mkdir -p /tests \
+    && cargo test --locked --no-run --lib --test query_sqlx_native --message-format=json \
+      | python3 -c "import json,shutil,sys; [shutil.copy(m['executable'], '/tests/' + m['target']['name']) for m in map(json.loads, sys.stdin) if m.get('executable')]"
+CMD ["sh", "-c", "for binary in /tests/*; do \"$binary\" --ignored --test-threads=1 --skip tls postgresql native || exit 1; done"]
+
 FROM source AS lint
 RUN rustup component add clippy
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

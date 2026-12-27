@@ -33,6 +33,22 @@ impl std::fmt::Debug for PostgreSQLSQLxDataConnectorConfig {
 pub enum PostgreSQLQueryOperation {
     Rows,
     Execute,
+    Transaction,
+}
+
+/// The operation of a Statement, which runs inside a transaction.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum StatementOperation {
+    Rows,
+    Execute,
+}
+
+/// Ordered from the weakest guarantee to the strictest.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum TransactionIsolationLevel {
+    ReadCommitted,
+    RepeatableRead,
+    Serializable,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -47,6 +63,12 @@ pub struct QueryEndpointConfig {
     pub query_operation: PostgreSQLQueryOperation,
     #[serde(default)]
     pub sql_file: Option<String>,
+    /// Options of the Transaction operation. No level keeps the default of the
+    /// database.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isolation_level: Option<TransactionIsolationLevel>,
+    #[serde(default)]
+    pub read_only: bool,
     #[serde(default, flatten)]
     pub properties: super::Properties,
 }
@@ -195,6 +217,40 @@ mod postgres_tests {
 }
 
 #[cfg(test)]
+mod transaction_tests {
+    use super::*;
+
+    #[test]
+    fn options_belong_to_the_transaction_operation() {
+        let parse = |operation: &str, options: &str| {
+            serde_yaml::from_str::<QueryEndpointConfig>(&format!(
+                "{{id: 1, name: Save, idDataConnector: 1, enabled: true, \
+                 queryOperation: {operation}, {options}}}"
+            ))
+        };
+        let config = parse(
+            "Transaction",
+            "isolationLevel: Serializable, readOnly: true",
+        )
+        .unwrap();
+        config.validate().unwrap();
+        assert_eq!(
+            (config.isolation_level, config.read_only),
+            (Some(TransactionIsolationLevel::Serializable), true)
+        );
+        assert_eq!(config.properties, Default::default());
+        for (operation, options) in [
+            ("Rows", "readOnly: true"),
+            ("Execute", "isolationLevel: Serializable"),
+        ] {
+            assert!(parse(operation, options).unwrap().validate().is_err());
+        }
+        assert!(parse("Transaction", "isolationLevel: Snapshot").is_err());
+        assert!(serde_yaml::from_str::<StatementOperation>("Transaction").is_err());
+    }
+}
+
+#[cfg(test)]
 mod s3_tests {
     use super::*;
     use crate::runtime::config::{RuntimeDataConnectorConfig, RuntimeEndpointConfig};
@@ -309,15 +365,33 @@ impl PostgreSQLSQLxDataConnectorConfig {
 }
 
 impl QueryEndpointConfig {
+    pub fn validate(&self) -> crate::runtime::environment::RuntimeResult<()> {
+        if self.query_operation != PostgreSQLQueryOperation::Transaction
+            && (self.isolation_level.is_some() || self.read_only)
+        {
+            return Err(
+                crate::runtime::environment::RuntimeError::InvalidConfiguration(format!(
+                    "Query endpoint {:?} sets transaction options for operation {:?}",
+                    self.name, self.query_operation
+                )),
+            );
+        }
+        Ok(())
+    }
+
     pub fn set_properties_from(&mut self, values: &super::Properties) {
         self.properties = values.excluding(&[
             "enabled",
             "id",
             "idDataConnector",
             "id_data_connector",
+            "isolationLevel",
+            "isolation_level",
             "name",
             "queryOperation",
             "query_operation",
+            "readOnly",
+            "read_only",
             "sqlFile",
             "sql_file",
             "tracingEnabled",

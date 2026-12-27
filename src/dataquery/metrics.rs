@@ -1,6 +1,6 @@
 use super::HandlerResult;
 use crate::runtime::{
-    config::RuntimeEndpointConfig,
+    config::{RuntimeEndpointConfig, StatementOperation},
     environment::{
         RuntimeEnvironment, RuntimeError, RuntimeResult,
         metrics::{Float64Histogram, Int64Counter, Int64Gauge, Labels},
@@ -21,8 +21,7 @@ impl EndpointMetrics {
         environment: &RuntimeEnvironment,
         endpoint_id: i32,
     ) -> RuntimeResult<Option<Arc<Self>>> {
-        let metrics = environment.metrics();
-        if metrics.is_noop() {
+        if environment.metrics().is_noop() {
             return Ok(None);
         }
         let config = environment.runtime_config();
@@ -43,14 +42,42 @@ impl EndpointMetrics {
             .ok_or_else(|| {
                 RuntimeError::InvalidConfiguration("Query metrics require a connector".into())
             })?;
-        let scope = metrics.scope(
+        Self::in_scope(
+            environment,
             "dataquery_endpoint",
             Labels::from([
                 ("connector".into(), connector.name().into()),
                 ("endpoint".into(), endpoint.name().into()),
                 ("operation".into(), operation),
             ]),
-        );
+        )
+    }
+
+    /// A Statement has no endpoint: the stream labels it.
+    pub fn bind_statement(
+        environment: &RuntimeEnvironment,
+        statement: String,
+        operation: StatementOperation,
+    ) -> RuntimeResult<Option<Arc<Self>>> {
+        if environment.metrics().is_noop() {
+            return Ok(None);
+        }
+        Self::in_scope(
+            environment,
+            "dataquery_statement",
+            Labels::from([
+                ("statement".into(), statement),
+                ("operation".into(), format!("{operation:?}")),
+            ]),
+        )
+    }
+
+    fn in_scope(
+        environment: &RuntimeEnvironment,
+        name: &str,
+        labels: Labels,
+    ) -> RuntimeResult<Option<Arc<Self>>> {
+        let scope = environment.metrics().scope(name, labels);
         Ok(Some(Arc::new(Self {
             requests: scope.counter(
                 "requests_total",
@@ -91,11 +118,14 @@ impl EndpointMetrics {
                 || error
                     .downcast_ref::<std::io::Error>()
                     .is_some_and(|error| error.kind() == std::io::ErrorKind::Interrupted);
-            if cancelled {
-                self.cancellations.inc();
-            } else {
-                self.errors.inc();
-            }
+            self.failed(cancelled);
+        }
+    }
+    pub fn failed(&self, cancelled: bool) {
+        if cancelled {
+            self.cancellations.inc();
+        } else {
+            self.errors.inc();
         }
     }
 }
@@ -161,6 +191,8 @@ mod tests {
                         tracing_enabled: false,
                         query_operation: PostgreSQLQueryOperation::Rows,
                         sql_file: None,
+                        isolation_level: None,
+                        read_only: false,
                     })],
                     [],
                 )

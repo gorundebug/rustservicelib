@@ -54,6 +54,8 @@ pub enum TransformationType {
     SubStream = 18,
     Query = 19,
     Convert = 20,
+    Transaction = 21,
+    Statement = 22,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize_repr, Deserialize_repr)]
@@ -1497,6 +1499,8 @@ pub struct Stream {
     pub id_service: i64,
     #[serde(rename = "idEndpoint", skip_serializing_if = "Option::is_none")]
     pub id_endpoint: Option<i64>,
+    #[serde(rename = "queryOperation", skip_serializing_if = "Option::is_none")]
+    pub query_operation: Option<String>,
     #[serde(rename = "joinType", skip_serializing_if = "Option::is_none")]
     pub join_type: Option<JoinType>,
     #[serde(rename = "joinStorage", skip_serializing_if = "Option::is_none")]
@@ -1661,6 +1665,10 @@ pub struct Endpoint {
     pub tracing_enabled: Option<bool>,
     #[serde(rename = "queryOperation", skip_serializing_if = "Option::is_none")]
     pub query_operation: Option<String>,
+    #[serde(rename = "isolationLevel", skip_serializing_if = "Option::is_none")]
+    pub isolation_level: Option<String>,
+    #[serde(rename = "readOnly", skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
     #[serde(rename = "sqlFile", skip_serializing_if = "Option::is_none")]
     pub sql_file: Option<String>,
     #[serde(rename = "fetchSize", skip_serializing_if = "Option::is_none")]

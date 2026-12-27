@@ -153,6 +153,8 @@ async fn disabled_query_does_not_invoke_handler_and_reload_enables_it() {
                 tracing_enabled: false,
                 query_operation: PostgreSQLQueryOperation::Rows,
                 sql_file: None,
+                isolation_level: None,
+                read_only: false,
             })],
             [],
         )
@@ -283,6 +285,8 @@ async fn endpoint_metrics_include_completion_and_release_after_end() {
                         tracing_enabled: false,
                         query_operation: PostgreSQLQueryOperation::Rows,
                         sql_file: None,
+                        isolation_level: None,
+                        read_only: false,
                     })],
                     [],
                 )

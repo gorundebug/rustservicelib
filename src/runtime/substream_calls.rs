@@ -1,4 +1,4 @@
-//! SubStream calls declared by the function makers of one graph.
+//! SubStream and Transaction calls declared by the function makers of one graph.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -13,10 +13,18 @@ use crate::{
     },
 };
 
-/// Identifies a callable SubStream. The accessors of a generated service return
-/// values that implement it.
+/// Identifies a callable SubStream or Transaction. The accessors of a generated
+/// service return values that implement it.
 pub trait SubStreamEntry: Send + Sync {
     fn config(&self) -> &SubStreamConfig;
+}
+
+/// Entries that business code may call.
+fn is_entry(config: &RuntimeStreamConfig) -> bool {
+    matches!(
+        config.transformation_type(),
+        TransformationType::SubStream | TransformationType::Transaction
+    )
 }
 
 /// One registered call: the stream whose function calls the SubStream entry.
@@ -110,10 +118,10 @@ impl SubStreamCalls {
             }
             if streams
                 .get(&call.entry_id)
-                .is_none_or(|config| config.transformation_type() != TransformationType::SubStream)
+                .is_none_or(|config| !is_entry(config))
             {
                 failures.push(format!(
-                    "stream {:?} calls {:?}, which is not a SubStream of this graph",
+                    "stream {:?} calls {:?}, which is not a SubStream or a Transaction of this graph",
                     call.caller_name, call.entry_name
                 ));
             }
@@ -170,15 +178,18 @@ impl<'a> Search<'a> {
     /// The body of an entry ends at another entry or an Input: the link that
     /// returns the result to the entry is not a call.
     fn called(&self, entry: i32) -> Vec<&'a SubStreamCall> {
-        let mut result = Vec::new();
+        // The endpoint function of a Transaction runs as part of its call.
+        let mut result = self
+            .calls
+            .iter()
+            .filter(|call| call.caller_id == entry)
+            .collect::<Vec<_>>();
         let mut visited = HashSet::new();
         let mut pending = self.consumers.get(&entry).cloned().unwrap_or_default();
         while let Some(id) = pending.pop() {
             if !visited.insert(id)
-                || matches!(
-                    self.streams[&id].transformation_type(),
-                    TransformationType::SubStream | TransformationType::Input
-                )
+                || is_entry(self.streams[&id])
+                || self.streams[&id].transformation_type() == TransformationType::Input
             {
                 continue;
             }
@@ -223,7 +234,7 @@ mod tests {
     use crate::runtime::{
         config::{
             CallSemantics, HttpDataConnectorConfig, HttpEndpointConfig, InputStreamConfig,
-            RuntimeConfig, StreamConfig,
+            RuntimeConfig, StreamConfig, TransactionStreamConfig,
         },
         environment::RuntimeEnvironment,
     };
@@ -373,6 +384,54 @@ mod tests {
                 .unwrap_err()
                 .to_string();
             assert!(error.contains(message), "{error}");
+        }
+    }
+
+    /// A Transaction is an entry, and its endpoint function runs as part of the call.
+    #[test]
+    fn transactions_are_called_like_substreams() {
+        for (caller, cycle) in [
+            ((1, "Outer"), false),
+            ((3, "Body"), true),
+            ((2, "Save"), true),
+        ] {
+            let transaction = TransactionStreamConfig {
+                stream: stream(2, "Save", 3),
+                endpoint_id: 50,
+            };
+            let configs: Vec<RuntimeStreamConfig> = vec![
+                stream(1, "Outer", 0).into(),
+                transaction.into(),
+                stream(3, "Body", 2).into(),
+            ];
+            let environment = RuntimeEnvironment::default();
+            environment
+                .publish_runtime_config(Arc::new(
+                    RuntimeConfig::from_parts(
+                        CallSemantics::default(),
+                        [],
+                        configs,
+                        [],
+                        [],
+                        [],
+                        [],
+                    )
+                    .unwrap(),
+                ))
+                .unwrap();
+            for id in 1..=3 {
+                environment.register_runtime_stream(id);
+            }
+            call(&environment, caller, (2, "Save"));
+            match environment.finish_substream_calls() {
+                Ok(()) => assert!(!cycle),
+                Err(error) => {
+                    assert!(
+                        cycle && error.to_string().contains("Save -> Save"),
+                        "{error}"
+                    );
+                }
+            }
         }
     }
 

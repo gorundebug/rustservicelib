@@ -21,10 +21,14 @@ pub use runtime::common::{
 pub use runtime::common::{Consumer, MessageContext, Payload, RuntimeStream};
 pub use runtime::config::{
     CallSemantics, InputStreamConfig, JoinStreamConfig, LinkConfig, MultiJoinStreamConfig,
-    StreamConfig, SubStreamConfig,
+    StatementStreamConfig, StreamConfig, SubStreamConfig, TransactionStreamConfig,
 };
 pub use runtime::schedule::{
     ScheduleBackend, ScheduleEndpointFunction, ScheduleTrigger, normalize_temporal_priority,
 };
 pub use runtime::stream::Stream;
 pub use runtime::substream_calls::SubStreamEntry;
+pub use runtime::transaction::{
+    CallableTransaction, TransactionCollector, TransactionCollectorFunc, TransactionDecision,
+    TransactionError, TransactionHandle, TransactionOutcome,
+};

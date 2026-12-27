@@ -18,8 +18,10 @@ pub mod query;
 pub mod sink;
 pub use query::QueryStream;
 pub mod split;
+pub mod statement;
 pub mod streamlink;
 pub mod substream;
+pub mod transaction;
 
 pub use case::{BuildSwitchFunction, CaseStream, TypedCaseStream, When, WhenStream};
 pub use convert::ConvertStream;
@@ -40,4 +42,6 @@ pub use multijoin::{
 pub use process::{ProcessFunction, ProcessStream};
 pub use sink::{SinkStream, SinkStreamWithResult};
 pub use split::SplitStream;
+pub use statement::StatementStream;
 pub use substream::SubStream;
+pub use transaction::TransactionStream;
