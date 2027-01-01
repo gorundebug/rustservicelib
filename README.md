@@ -65,6 +65,7 @@ Graph construction, consumer resolution, dispatch order, middleware chains, and 
 | Operator | Purpose |
 |---|---|
 | `Input` | Receive data from an external system |
+| `CallGroup` | Invoke several SubStreams and collect their results under one shared deadline |
 | `SubStream` | Invoke a service-local graph from business code and collect its results |
 | `Sink` | Send data to an external system |
 | `Map` / `Filter` | Transform or conditionally pass values |
@@ -102,6 +103,17 @@ TTL callbacks retain their dynamic boundaries. This is not an allocation-free
 runtime. The native-future traits are not `dyn` compatible; use concrete generic
 types rather than `dyn Consumer` or `dyn MapFunction`. This does not change graph
 call semantics, per-operator state, or shared business-function ownership.
+
+## CallGroup
+
+`CallGroup` invokes a fixed list of service-local SubStreams for each message
+in parallel or in declaration order. It collects the first result of each call
+under one shared timeout, then invokes a single results function. Optional early
+stopping cancels the group context and skips calls that have not started.
+The operator registers its calls automatically.
+
+See the [CallGroup guide](https://gorundebug.com/help/streams/call-group) for the
+configuration, typed callbacks, and runtime restrictions.
 
 ## Calling A SubStream
 
