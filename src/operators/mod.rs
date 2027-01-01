@@ -1,4 +1,6 @@
 pub mod case;
+pub mod call_group;
+pub use call_group::{CallGroupFunction, CallGroupStream, GroupCall, make_group_call, make_ordered_group_call};
 pub mod convert;
 pub mod delay;
 pub mod error;

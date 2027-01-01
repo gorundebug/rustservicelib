@@ -884,6 +884,25 @@ impl From<StatementStreamConfig> for StreamConfig {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum CallMode { Parallel, Sequential }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallGroupStreamConfig {
+    #[serde(flatten)]
+    pub stream: StreamConfig,
+    pub call_mode: CallMode,
+    #[serde(with = "duration_millis")]
+    pub timeout: std::time::Duration,
+    #[serde(default)]
+    pub stop_early: bool,
+}
+
+impl From<CallGroupStreamConfig> for StreamConfig {
+    fn from(config: CallGroupStreamConfig) -> Self { config.stream }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct JoinStreamConfig {
     pub stream: StreamConfig,
@@ -928,6 +947,7 @@ pub enum RuntimeStreamConfig {
     Query(QueryStreamConfig),
     Transaction(TransactionStreamConfig),
     Statement(StatementStreamConfig),
+    CallGroup(CallGroupStreamConfig),
     Join(JoinStreamConfig),
     MultiJoin(MultiJoinStreamConfig),
 }
@@ -955,6 +975,7 @@ impl RuntimeStreamConfig {
             Self::Query(config) => &config.stream,
             Self::Transaction(config) => &config.stream,
             Self::Statement(config) => &config.stream,
+            Self::CallGroup(config) => &config.stream,
             Self::Join(config) => &config.stream,
             Self::MultiJoin(config) => &config.stream,
         }
@@ -990,6 +1011,7 @@ impl RuntimeStreamConfig {
             Self::Query(_) => api::TransformationType::Query,
             Self::Transaction(_) => api::TransformationType::Transaction,
             Self::Statement(_) => api::TransformationType::Statement,
+            Self::CallGroup(_) => api::TransformationType::CallGroup,
             Self::Join(_) => api::TransformationType::Join,
             Self::MultiJoin(_) => api::TransformationType::MultiJoin,
         }
@@ -1035,6 +1057,7 @@ runtime_stream_from!(Sink, SinkStreamConfig);
 runtime_stream_from!(Query, QueryStreamConfig);
 runtime_stream_from!(Transaction, TransactionStreamConfig);
 runtime_stream_from!(Statement, StatementStreamConfig);
+runtime_stream_from!(CallGroup, CallGroupStreamConfig);
 runtime_stream_from!(Join, JoinStreamConfig);
 runtime_stream_from!(MultiJoin, MultiJoinStreamConfig);
 

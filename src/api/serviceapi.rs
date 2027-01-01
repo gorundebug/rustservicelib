@@ -56,6 +56,7 @@ pub enum TransformationType {
     Convert = 20,
     Transaction = 21,
     Statement = 22,
+    CallGroup = 23,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize_repr, Deserialize_repr)]
@@ -1515,6 +1516,14 @@ pub struct Stream {
     pub y_pos: f64,
     #[serde(rename = "idCalls", skip_serializing_if = "Option::is_none")]
     pub id_calls: Option<Vec<i64>>,
+    #[serde(rename = "idRequests", skip_serializing_if = "Option::is_none")]
+    pub id_requests: Option<Vec<i64>>,
+    #[serde(rename = "callMode", skip_serializing_if = "Option::is_none")]
+    pub call_mode: Option<String>,
+    #[serde(rename = "timeout", skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<i64>,
+    #[serde(rename = "stopEarly", skip_serializing_if = "Option::is_none")]
+    pub stop_early: Option<bool>,
     #[serde(rename = "functionName", skip_serializing_if = "Option::is_none")]
     pub function_name: Option<String>,
     #[serde(rename = "functionPackage", skip_serializing_if = "Option::is_none")]

@@ -1,4 +1,5 @@
 pub mod collector;
+pub mod call_group;
 pub mod common;
 pub mod config;
 pub mod datasink;

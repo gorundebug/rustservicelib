@@ -15,12 +15,13 @@ pub mod transformation;
 
 pub use operators::SubStream;
 pub use runtime::collector::{Collect, Collector};
+pub use runtime::call_group::{CallError, CallResult};
 pub use runtime::common::{
     CallableSubStream, SubStreamCollector, SubStreamCollectorFunc, SubStreamHandle,
 };
 pub use runtime::common::{Consumer, MessageContext, Payload, RuntimeStream};
 pub use runtime::config::{
-    CallSemantics, InputStreamConfig, JoinStreamConfig, LinkConfig, MultiJoinStreamConfig,
+    CallGroupStreamConfig, CallMode, CallSemantics, InputStreamConfig, JoinStreamConfig, LinkConfig, MultiJoinStreamConfig,
     StatementStreamConfig, StreamConfig, SubStreamConfig, TransactionStreamConfig,
 };
 pub use runtime::schedule::{
