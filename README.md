@@ -111,6 +111,7 @@ in parallel or in declaration order. It collects the first result of each call
 under one shared timeout, then invokes a single results function. Optional early
 stopping cancels the group context and skips calls that have not started.
 The operator registers its calls automatically.
+Parallel calls run in separate Tokio tasks, like a `ParallelCall` link.
 
 See the [CallGroup guide](https://gorundebug.com/help/streams/call-group) for the
 configuration, typed callbacks, and runtime restrictions.

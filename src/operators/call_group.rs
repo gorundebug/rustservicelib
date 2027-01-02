@@ -8,8 +8,9 @@ use std::{
 
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
-use futures::future::{BoxFuture, join_all};
-use tokio::sync::Mutex as AsyncMutex;
+use futures::future::BoxFuture;
+use tokio::{sync::Mutex as AsyncMutex, task::JoinSet};
+use tracing::Instrument;
 
 use crate::runtime::{
     call_group::{CallError, CallResult},
@@ -188,12 +189,13 @@ where
                             .consume(context.context.clone(), argument, collector)
                             .await;
                         outcome.value = result.get().cloned();
-                        outcome.err = run.err().map(|error| {
-                            if context.stopped.load(Ordering::Acquire) {
+                        // A SubStream reports any end of its context as a cancellation.
+                        outcome.err = run.err().map(|error| match (context.error(), &error) {
+                            (Some(CallError::Stopped { .. }), _) => {
                                 CallError::Stopped { cause: Some(error) }
-                            } else {
-                                CallError::Failed(error)
                             }
+                            (Some(reason), RuntimeError::ContextCancelled) => reason,
+                            _ => CallError::Failed(error),
                         });
                     }
                 }
@@ -323,9 +325,46 @@ pub fn create<R: Send + Sync + 'static>(
 pub struct CallGroupStream<T, S, R: Send + Sync + 'static, F, C = Collector<R>> {
     output: Stream<R>,
     collector: C,
-    function: F,
-    calls: Vec<GroupCall<T, S>>,
+    function: Arc<F>,
+    calls: Arc<[GroupCall<T, S>]>,
     settings: Arc<Reload>,
+}
+
+/// One message in the group. Parallel calls share it between their tasks.
+struct Invocation<T, S, F> {
+    group: GroupContext,
+    value: Arc<T>,
+    results: AsyncMutex<S>,
+    function: Arc<F>,
+    calls: Arc<[GroupCall<T, S>]>,
+    stop_early: bool,
+}
+
+impl<T, S, F> Invocation<T, S, F>
+where
+    T: Send + Sync + 'static,
+    S: Send + Sync + 'static,
+{
+    async fn run<R>(&self, index: usize)
+    where
+        R: Send + Sync + 'static,
+        F: CallGroupFunction<T, S, R>,
+    {
+        let write = self.calls[index]
+            .0
+            .run(&self.group, &self.value, &self.results)
+            .await;
+        let mut results = self.results.lock().await;
+        write(&mut results);
+        if self.stop_early
+            && self.group.error().is_none()
+            && self
+                .function
+                .done(self.group.context.clone(), &self.value, &results)
+        {
+            self.group.stop();
+        }
+    }
 }
 
 impl<T, S, R, F> CallGroupStream<T, S, R, F>
@@ -384,8 +423,8 @@ where
         Ok(CallGroupStream {
             output,
             collector,
-            function,
-            calls,
+            function: Arc::new(function),
+            calls: calls.into(),
             settings,
         })
     }
@@ -399,47 +438,42 @@ where
     F: CallGroupFunction<T, S, R> + 'static,
     C: Collect<R>,
 {
-    async fn run_call(
-        &self,
-        group: &GroupContext,
-        value: &T,
-        results: &AsyncMutex<S>,
-        settings: Settings,
-        call: &GroupCall<T, S>,
-    ) {
-        let write = call.0.run(group, value, results).await;
-        let mut results = results.lock().await;
-        write(&mut results);
-        if settings.stop_early
-            && group.error().is_none()
-            && self.function.done(group.context.clone(), value, &results)
-        {
-            group.stop();
-        }
-    }
-
-    async fn call_all(&self, context: MessageContext, value: &T) {
+    async fn call_all(&self, context: MessageContext, value: Arc<T>) {
         let settings = **self.settings.current.load();
-        let group = GroupContext {
-            context: context.child().with_timeout_limit(settings.timeout),
-            stopped: AtomicBool::new(false),
-        };
-        let results = AsyncMutex::new(S::default());
+        let invocation = Arc::new(Invocation {
+            group: GroupContext {
+                context: context.child().with_timeout_limit(settings.timeout),
+                stopped: AtomicBool::new(false),
+            },
+            value: value.clone(),
+            results: AsyncMutex::new(S::default()),
+            function: self.function.clone(),
+            calls: self.calls.clone(),
+            stop_early: settings.stop_early,
+        });
         if settings.sequential {
-            for call in &self.calls {
-                self.run_call(&group, value, &results, settings, call).await;
+            for index in 0..self.calls.len() {
+                invocation.run(index).await;
             }
         } else {
-            join_all(
-                self.calls
-                    .iter()
-                    .map(|call| self.run_call(&group, value, &results, settings, call)),
-            )
-            .await;
+            // A task for each call, like a ParallelCall link: a call that computes
+            // does not hold up the others. Dropping the set ends the running ones.
+            let mut tasks = JoinSet::new();
+            for index in 0..self.calls.len() {
+                let invocation = invocation.clone();
+                tasks.spawn(async move { invocation.run(index).await }.in_current_span());
+            }
+            while let Some(ended) = tasks.join_next().await {
+                // Otherwise the runtime is stopping: the call stays NotFinished.
+                if let Err(Ok(panic)) = ended.map_err(|error| error.try_into_panic()) {
+                    std::panic::resume_unwind(panic);
+                }
+            }
         }
-        drop(group);
+        let results = std::mem::take(&mut *invocation.results.lock().await);
+        drop(invocation);
         self.function
-            .results(context, value, &results.into_inner(), &self.collector)
+            .results(context, &value, &results, &self.collector)
             .await;
     }
 }
@@ -454,6 +488,9 @@ where
 {
     async fn consume(&self, context: MessageContext, payload: Payload<T>) {
         let (context, span) = self.output.start_span(context, "stream.callgroup");
-        crate::runtime::common::instrument_if_present!(self.call_all(context, &payload), span);
+        crate::runtime::common::instrument_if_present!(
+            self.call_all(context, payload.into_arc()),
+            span
+        );
     }
 }
